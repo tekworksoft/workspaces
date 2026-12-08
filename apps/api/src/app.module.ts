@@ -3,6 +3,7 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AdminModule } from './admin/admin.module.js';
 import { AiModule } from './ai/ai.module.js';
+import { AttachmentsModule } from './attachments/attachments.module.js';
 import { AuthGuard } from './auth/auth.guard.js';
 import { TokenVerifier } from './auth/token-verifier.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
@@ -31,6 +32,7 @@ export class AppModule {
         SprintsModule,
         AiModule,
         AdminModule,
+        AttachmentsModule,
       ],
       controllers: [HealthController],
       providers: [

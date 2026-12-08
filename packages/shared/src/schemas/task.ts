@@ -256,3 +256,48 @@ export const listTasksQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 });
 export type ListTasksQuery = z.infer<typeof listTasksQuerySchema>;
+
+/** Types that could run script when opened from storage are refused outright. */
+export const BLOCKED_ATTACHMENT_TYPES = [
+  'text/html',
+  'application/xhtml+xml',
+  'image/svg+xml',
+  'application/javascript',
+  'text/javascript',
+  'application/x-msdownload',
+  'application/x-sh',
+] as const;
+export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+
+export function isAllowedAttachmentType(mime: string): boolean {
+  return !(BLOCKED_ATTACHMENT_TYPES as readonly string[]).includes(
+    mime.toLowerCase().split(';')[0]?.trim() ?? '',
+  );
+}
+
+export const registerAttachmentSchema = z.object({
+  path: z
+    .string()
+    .max(600)
+    .regex(/^[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[^/]{1,255}$/, 'Invalid storage path'),
+  fileName: z.string().trim().min(1).max(255),
+  mimeType: z
+    .string()
+    .trim()
+    .min(1)
+    .max(255)
+    .refine(isAllowedAttachmentType, 'This file type is not allowed'),
+  sizeBytes: z.number().int().min(0).max(MAX_ATTACHMENT_BYTES),
+});
+export type RegisterAttachmentInput = z.infer<typeof registerAttachmentSchema>;
+
+/** Storage object names: keep letters, digits, dot, dash and underscore. */
+export function safeStorageName(fileName: string): string {
+  const cleaned = fileName
+    .normalize('NFKD')
+    .replace(/[^\w.-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^[-.]+/, '')
+    .slice(-120);
+  return cleaned || 'file';
+}

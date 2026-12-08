@@ -20,6 +20,7 @@ import { useSprints } from '../projects/hooks';
 import { AiPanel } from '../ai/ai-panel';
 import { useMembers, useWorkflow, useWorkspace } from '../workspaces/hooks';
 import { ActivitySection } from './activity-section';
+import { AttachmentsSection } from './attachments-section';
 import { ChecklistSection } from './checklist-section';
 import { CommentsSection } from './comments-section';
 import { DescriptionSection } from './description-section';
@@ -449,6 +450,17 @@ export function TaskDetailPage() {
                     <DescriptionSection task={t} editable={editable} />
                     <ChecklistSection task={t} editable={editable} />
                   </div>
+                ),
+              },
+              {
+                value: 'files',
+                label: 'Files',
+                content: (
+                  <AttachmentsSection
+                    task={t}
+                    canUpload={can('attachments.upload')}
+                    canManageAll={can('tasks.update')}
+                  />
                 ),
               },
               {
