@@ -1,5 +1,10 @@
 import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
 import pg from 'pg';
+
+// DATE columns are calendar days, not instants: keep them as 'YYYY-MM-DD'
+// instead of converting to a JavaScript Date at local midnight (which then
+// serializes as a UTC timestamp and shifts across time zones).
+pg.types.setTypeParser(pg.types.builtins.DATE, (value: string) => value);
 import { ENV, type Env } from '../config/env.js';
 import type { AuthUser } from '../auth/auth-user.js';
 

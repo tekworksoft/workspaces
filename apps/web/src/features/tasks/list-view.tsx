@@ -1,13 +1,112 @@
-import { useRef } from 'react';
 import { Link } from 'react-router';
+import { DataTable, type ColumnDef } from '@/components/data-table';
 import type { Task, WorkflowConfig } from '@/lib/types';
-import { useFixedWindow } from '@/lib/windowing';
+import { timeAgo } from '@/lib/utils';
 import { AssigneeStack, DueDate, PriorityLabel, StatusBadge, TypeIcon } from './task-bits';
 
-const ROW_HEIGHT = 44;
-const COLS = 'grid grid-cols-[7rem_minmax(12rem,1fr)_9rem_8rem_8rem_7rem] items-center gap-3';
+function columnsFor(
+  config: WorkflowConfig | undefined,
+  hrefFor: (t: Task) => string,
+): ColumnDef<Task>[] {
+  const statusPos = (k: string) => config?.statuses.find((s) => s.key === k)?.position ?? 999;
+  const priorityRank = (k: string) => config?.priorities.find((p) => p.key === k)?.rank ?? 0;
+  return [
+    {
+      id: 'id',
+      header: 'ID',
+      accessorKey: 'number',
+      enableHiding: false,
+      meta: { label: 'ID' },
+      cell: ({ row }) => (
+        <span className="flex items-center gap-1.5 font-mono text-xs whitespace-nowrap text-fg-muted">
+          <TypeIcon typeKey={row.original.typeKey} config={config} />
+          {row.original.displayId}
+        </span>
+      ),
+    },
+    {
+      id: 'title',
+      header: 'Title',
+      accessorKey: 'title',
+      enableHiding: false,
+      meta: { label: 'Title' },
+      cell: ({ row }) => (
+        <Link
+          to={hrefFor(row.original)}
+          className="line-clamp-2 min-w-48 font-medium hover:text-brand-700 hover:underline"
+        >
+          {row.original.title}
+        </Link>
+      ),
+    },
+    {
+      id: 'status',
+      header: 'Status',
+      accessorFn: (t) => statusPos(t.statusKey),
+      meta: { label: 'Status' },
+      cell: ({ row }) => <StatusBadge statusKey={row.original.statusKey} config={config} />,
+    },
+    {
+      id: 'priority',
+      header: 'Priority',
+      accessorFn: (t) => priorityRank(t.priorityKey),
+      sortDescFirst: true,
+      meta: { label: 'Priority' },
+      cell: ({ row }) => <PriorityLabel priorityKey={row.original.priorityKey} config={config} />,
+    },
+    {
+      id: 'assignees',
+      header: 'Assignees',
+      accessorFn: (t) => t.assignees.map((a) => a.displayName).join(', '),
+      meta: { label: 'Assignees', className: 'hidden md:table-cell' },
+      cell: ({ row }) => <AssigneeStack assignees={row.original.assignees} />,
+    },
+    {
+      id: 'due',
+      header: 'Due',
+      accessorFn: (t) => t.dueDate ?? '9999-12-31',
+      meta: { label: 'Due date' },
+      cell: ({ row }) => (
+        <DueDate dueDate={row.original.dueDate} completedAt={row.original.completedAt} />
+      ),
+    },
+    {
+      id: 'points',
+      header: 'Points',
+      accessorFn: (t) => t.storyPoints ?? -1,
+      meta: { label: 'Story points', align: 'right' },
+      cell: ({ row }) => (row.original.storyPoints === null ? '—' : row.original.storyPoints),
+    },
+    {
+      id: 'labels',
+      header: 'Labels',
+      accessorFn: (t) => t.labels.join(', '),
+      enableSorting: false,
+      meta: { label: 'Labels' },
+      cell: ({ row }) => (
+        <span className="flex flex-wrap gap-1">
+          {row.original.labels.slice(0, 3).map((l) => (
+            <span
+              key={l}
+              className="rounded-full bg-brand-50 px-2 text-[11px] text-brand-700 dark:bg-brand-500/15 dark:text-brand-100"
+            >
+              {l}
+            </span>
+          ))}
+        </span>
+      ),
+    },
+    {
+      id: 'updated',
+      header: 'Updated',
+      accessorKey: 'updatedAt',
+      meta: { label: 'Last updated', className: 'whitespace-nowrap text-fg-muted' },
+      cell: ({ row }) => timeAgo(row.original.updatedAt),
+    },
+  ];
+}
 
-/** Windowed (only visible rows are rendered) so large projects stay responsive. */
+/** Sortable, searchable, paginated task list (TanStack Table). */
 export function ListView({
   tasks,
   config,
@@ -17,69 +116,18 @@ export function ListView({
   config: WorkflowConfig | undefined;
   hrefFor: (t: Task) => string;
 }) {
-  const parent = useRef<HTMLDivElement>(null);
-  const range = useFixedWindow(parent, tasks.length, ROW_HEIGHT);
   return (
-    <div className="flex h-full flex-col p-4">
-      <div
-        role="table"
-        aria-label="Tasks"
-        aria-rowcount={tasks.length + 1}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border"
-      >
-        <div
-          role="row"
-          className={`${COLS} border-b border-border bg-surface-muted px-4 py-2 text-xs font-medium text-fg-muted`}
-        >
-          <span role="columnheader">ID</span>
-          <span role="columnheader">Title</span>
-          <span role="columnheader">Status</span>
-          <span role="columnheader">Priority</span>
-          <span role="columnheader">Assignees</span>
-          <span role="columnheader">Due</span>
-        </div>
-        <div ref={parent} className="min-h-0 flex-1 overflow-auto">
-          <div style={{ height: range.totalHeight, position: 'relative' }}>
-            {tasks.slice(range.start, range.end).map((t, i) => {
-              const index = range.start + i;
-              return (
-                <div
-                  key={t.id}
-                  role="row"
-                  aria-rowindex={index + 2}
-                  className={`${COLS} absolute inset-x-0 border-b border-border px-4 text-sm hover:bg-surface-muted`}
-                  style={{ height: ROW_HEIGHT, transform: `translateY(${index * ROW_HEIGHT}px)` }}
-                >
-                  <span
-                    role="cell"
-                    className="flex items-center gap-1.5 font-mono text-xs text-fg-muted"
-                  >
-                    <TypeIcon typeKey={t.typeKey} config={config} />
-                    {t.displayId}
-                  </span>
-                  <span role="cell" className="truncate">
-                    <Link to={hrefFor(t)} className="hover:underline">
-                      {t.title}
-                    </Link>
-                  </span>
-                  <span role="cell">
-                    <StatusBadge statusKey={t.statusKey} config={config} />
-                  </span>
-                  <span role="cell">
-                    <PriorityLabel priorityKey={t.priorityKey} config={config} />
-                  </span>
-                  <span role="cell">
-                    <AssigneeStack assignees={t.assignees} />
-                  </span>
-                  <span role="cell">
-                    <DueDate dueDate={t.dueDate} completedAt={t.completedAt} />
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
+    <div className="h-full overflow-y-auto p-4">
+      <DataTable
+        caption="Tasks"
+        data={tasks}
+        columns={columnsFor(config, hrefFor)}
+        getRowId={(t) => t.id}
+        searchPlaceholder="Filter tasks in this list…"
+        initialSorting={[{ id: 'status', desc: false }]}
+        initialHidden={{ labels: false, points: false }}
+        empty="No tasks yet. Add one with the box above."
+      />
     </div>
   );
 }

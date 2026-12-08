@@ -25,7 +25,14 @@ export default tseslint.config(
     files: ['apps/web/**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals.browser } },
     plugins: { 'react-hooks': reactHooks },
-    rules: reactHooks.configs.recommended.rules,
+    rules: {
+      ...reactHooks.configs.recommended.rules,
+      // This app does not use the React Compiler. The rule only reports that
+      // the compiler would skip auto-memoizing components that use TanStack
+      // Table, which has no effect here. Approved by the project owner so the
+      // tables can use TanStack Table (see docs/DECISIONS.md).
+      'react-hooks/incompatible-library': 'off',
+    },
   },
   {
     files: ['**/test/**/*.ts'],

@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { useId } from 'react';
 import { cn } from '@/lib/utils';
@@ -13,11 +14,21 @@ export function Textarea({ className, ...props }: ComponentProps<'textarea'>) {
   return <textarea className={cn(fieldClass, 'min-h-20 py-2', className)} {...props} />;
 }
 
+/** A native select styled to match Select, for long or form-bound option lists. */
 export function NativeSelect({ className, children, ...props }: ComponentProps<'select'>) {
   return (
-    <select className={cn(fieldClass, 'h-9 pr-8', className)} {...props}>
-      {children}
-    </select>
+    <span className={cn('relative block', className, 'h-auto')}>
+      <select
+        className={cn(fieldClass, 'h-9 w-full cursor-pointer appearance-none pr-9', className)}
+        {...props}
+      >
+        {children}
+      </select>
+      <ChevronDown
+        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-fg-muted"
+        aria-hidden
+      />
+    </span>
   );
 }
 

@@ -6,7 +6,6 @@ import {
   CalendarRange,
   Check,
   CheckCircle2,
-  CheckSquare,
   ChevronDown,
   Columns3,
   FileUp,
@@ -26,6 +25,7 @@ import {
 import { Accordion } from 'radix-ui';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { Logo } from '@/components/brand';
 import { formatBytes, formatLimit, formatPrice, usePlans, type Plan } from '@/lib/plans';
 import { useReveal } from '@/lib/reveal';
 import { cn } from '@/lib/utils';
@@ -47,17 +47,6 @@ function currentYear(): number {
 
 function delay(ms: number): CSSProperties {
   return { '--reveal-delay': `${ms}ms` } as CSSProperties;
-}
-
-function Logo({ light }: { light?: boolean }) {
-  return (
-    <span className={cn('flex items-center gap-2 text-lg font-semibold', light && 'text-white')}>
-      <span className="flex size-8 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-accent-500 text-white shadow-[var(--shadow-glow)]">
-        <CheckSquare className="size-4" aria-hidden />
-      </span>
-      TaskForge
-    </span>
-  );
 }
 
 function Header() {
