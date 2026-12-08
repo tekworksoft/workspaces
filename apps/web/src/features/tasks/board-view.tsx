@@ -21,7 +21,7 @@ import {
 import type { ProjectSettings } from '@taskforge/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, ListTree, MessageSquare } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import { Avatar } from '@/components/ui/misc';
 import { api } from '@/lib/api';
@@ -131,14 +131,14 @@ function TaskCard({
   return (
     <div
       className={cn(
-        'group relative overflow-hidden rounded-lg border border-border bg-surface-raised text-sm shadow-xs transition-shadow hover:shadow-md',
-        compact ? 'px-3 py-2' : 'p-3',
-        dragging && 'rotate-1 shadow-xl ring-2 ring-brand-500',
+        'group relative overflow-hidden rounded-xl border border-border/80 bg-surface-raised text-sm shadow-[var(--shadow-soft)] transition duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-[var(--shadow-lift)]',
+        compact ? 'px-3 py-2' : 'p-3.5',
+        dragging && 'rotate-2 cursor-grabbing shadow-[var(--shadow-lift)] ring-2 ring-brand-500',
       )}
     >
       {show('priority') && task.priorityKey !== 'none' && priorityColor ? (
         <span
-          className="absolute inset-y-0 left-0 w-1"
+          className="absolute inset-y-2 left-0 w-1 rounded-r-full"
           style={{ backgroundColor: priorityColor }}
           aria-hidden
         />
@@ -156,7 +156,10 @@ function TaskCard({
       )}
       <Link
         to={href}
-        className={cn('line-clamp-3 block font-medium hover:underline', !compact && 'mt-1')}
+        className={cn(
+          'line-clamp-3 block leading-snug font-medium transition-colors after:absolute after:inset-0 hover:text-brand-700 focus-visible:outline-none dark:hover:text-brand-100',
+          !compact && 'mt-1.5',
+        )}
         draggable={false}
       >
         {task.title}
@@ -166,21 +169,21 @@ function TaskCard({
           {task.labels.slice(0, 4).map((l) => (
             <span
               key={l}
-              className="rounded-full bg-brand-50 px-2 text-[11px] text-brand-700 dark:bg-brand-500/15 dark:text-brand-100"
+              className="rounded-md bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-100"
             >
               {l}
             </span>
           ))}
         </div>
       ) : null}
-      <div className={cn('flex items-center gap-2', compact ? 'mt-1' : 'mt-3')}>
-        {!compact && show('priority') ? (
+      <div className={cn('flex flex-wrap items-center gap-1.5', compact ? 'mt-1' : 'mt-3')}>
+        {!compact && show('priority') && task.priorityKey !== 'none' ? (
           <PriorityLabel priorityKey={task.priorityKey} config={config} />
         ) : null}
         {show('dueDate') ? <DueDate dueDate={task.dueDate} completedAt={task.completedAt} /> : null}
         {show('storyPoints') && task.storyPoints !== null ? (
           <span
-            className="rounded bg-surface-muted px-1.5 text-xs font-medium text-fg-muted"
+            className="rounded-full bg-surface-muted px-2 py-0.5 text-xs font-medium text-fg-muted"
             title="Story points"
           >
             {task.storyPoints} pt
@@ -199,7 +202,7 @@ function TaskCard({
               {task.commentCount}
             </span>
           ) : null}
-          {show('assignees') ? <AssigneeStack assignees={task.assignees} /> : null}
+          {show('assignees') ? <AssigneeStack assignees={task.assignees} compact /> : null}
         </span>
       </div>
     </div>
@@ -261,23 +264,35 @@ function Column({
       ref={setNodeRef}
       aria-label={`${status.name} column, ${tasks.length} tasks`}
       className={cn(
-        'flex w-72 shrink-0 flex-col rounded-xl bg-surface-muted/70 transition-colors',
-        isOver && 'bg-brand-50 ring-2 ring-brand-500/50 dark:bg-brand-500/10',
+        'relative flex w-72 shrink-0 flex-col overflow-hidden rounded-2xl border border-border/60 bg-surface-muted/60 transition-colors',
+        isOver && 'border-brand-400 bg-brand-50 ring-2 ring-brand-500/40 dark:bg-brand-500/10',
         over && 'ring-2 ring-danger/60',
       )}
     >
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-16 opacity-60"
+        style={{
+          background: `linear-gradient(to bottom, color-mix(in oklab, ${status.color} 14%, transparent), transparent)`,
+        }}
+      />
       {showHeader ? (
-        <header className="px-3 pt-3 pb-2">
-          <div
-            className="mb-2 h-1 rounded-full"
-            style={{ backgroundColor: status.color }}
-            aria-hidden
-          />
+        <header className="relative px-3.5 pt-3.5 pb-2.5">
           <div className="flex items-center gap-2 text-sm font-semibold">
+            <span
+              className="size-2.5 rounded-full ring-4"
+              style={
+                {
+                  backgroundColor: status.color,
+                  '--tw-ring-color': `color-mix(in oklab, ${status.color} 20%, transparent)`,
+                } as CSSProperties
+              }
+              aria-hidden
+            />
             {status.name}
             <span
               className={cn(
-                'rounded-full bg-surface px-2 text-xs font-medium',
+                'rounded-full bg-surface-raised px-2 py-0.5 text-xs font-medium shadow-xs',
                 over ? 'text-danger' : 'text-fg-muted',
               )}
             >
@@ -291,10 +306,21 @@ function Column({
       <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
         <ul
           className={cn(
-            'flex min-h-16 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-3',
+            'relative flex min-h-16 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-3',
             !showHeader && 'pt-2',
           )}
         >
+          {tasks.length === 0 ? (
+            <li
+              aria-hidden
+              className={cn(
+                'flex h-20 items-center justify-center rounded-xl border-2 border-dashed text-xs transition-colors',
+                isOver ? 'border-brand-400 text-brand-600' : 'border-border/70 text-fg-muted/70',
+              )}
+            >
+              Drop tasks here
+            </li>
+          ) : null}
           {tasks.map((t) => (
             <SortableCard
               key={t.id}
@@ -442,12 +468,12 @@ export function BoardView({
           <div className="flex gap-3 pl-6">
             {statuses.map((s) => (
               <div key={s.key} className="w-72 shrink-0 px-3">
-                <div
-                  className="mb-1.5 h-1 rounded-full"
-                  style={{ backgroundColor: s.color }}
-                  aria-hidden
-                />
-                <div className="text-sm font-semibold">
+                <div className="flex items-center gap-2 text-sm font-semibold">
+                  <span
+                    className="size-2.5 rounded-full"
+                    style={{ backgroundColor: s.color }}
+                    aria-hidden
+                  />
                   {s.name}{' '}
                   <span className="font-normal text-fg-muted">
                     {allColumns.get(s.key)?.length ?? 0}

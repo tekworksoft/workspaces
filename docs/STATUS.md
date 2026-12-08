@@ -93,7 +93,8 @@ CSV export download, and the dashboard in light and dark mode.
 - ✅ Sidebar shell, workspace switcher, theme (light/dark/system), mobile navigation, skip link
 - ✅ Home: greeting, project tiles, my work, overdue, completed this week
 - ✅ Projects list with progress; create dialog with templates (Kanban, Scrum, Bug tracking, Simple), icon and colour
-- ✅ Board (drag and drop with mouse, touch and keyboard), windowed list view, search, assignee filter, quick add
+- ✅ Board (drag and drop with mouse, touch and keyboard), list view, search, assignee filter, quick add
+- ✅ Tables (task list, members, Super Admin workspaces/users/audit) on TanStack Table: sorting, filtering, column visibility, paging
 - ✅ Each project's board is configurable: Kanban or Scrum, visible columns, WIP limits, swimlanes by assignee/priority/type, card fields, compact cards
 - ✅ Scrum: backlog & sprints view, sprint picker on the board, sprint field on tasks, sprint progress and goals
 - ✅ Files tab on tasks: drag-and-drop upload, download, remove
@@ -104,7 +105,10 @@ CSV export download, and the dashboard in light and dark mode.
 - ✅ Description autosave with conflict handling and version history with restore
 - ✅ Checklist, comments with replies, activity timeline with filters
 - ✅ Resolution form (summary, root cause, changes, testing, concerns, links), review, reopen dialog
-- ✅ AI side panel
+- ✅ AI side panel: quick actions, chat with typing indicator, usage meter, shared or private conversations
+- ✅ Public landing page at `/` for signed-out visitors: idea, features, AI demo, how it works, pricing from the database, FAQ
+- ✅ Shared design system: date picker, select, tooltip, skeletons, animated cards; light and dark themes
+- ✅ Redesigned workspace list, create-workspace flow with live preview, projects list, board cards and columns, sidebar, dashboard
 - ✅ Members page with seat meter, invite dialog, role change, removal, pending invitations
 - ✅ Plan & usage page with plan comparison read from the database
 - ✅ Upgrade dialog for every plan limit, shown in place without redirecting
@@ -116,13 +120,12 @@ CSV export download, and the dashboard in light and dark mode.
 
 - ⬜ Virus scanning of uploaded files (they are stored with scan status `pending`; no scanner is connected)
 - ❔ Storage bucket and policies were tested against a stand-in schema; run against real Supabase Storage after `db push`
-- ⬜ Additional views: calendar, timeline/Gantt, table with column customization, workload
+- ⬜ Additional views: calendar, timeline/Gantt, workload
 - ⬜ Burndown chart; time tracking UI (tables exist)
 - ⬜ Notifications (in-app and email) and realtime updates
 - ⬜ Custom roles UI, project-level members UI, workspace settings and workflow editor
 - ⬜ Automations; saved custom reports
 - ⬜ CMS, support tickets and feature-flag screens in the Super Admin area
-- ⬜ Landing site
 - 🔒 Payments: Stripe, JazzCash, Easypaisa and others need merchant accounts and keys; manual verification flow is planned. Plan changes currently need a platform admin.
 - ⬜ Accessibility audit with assistive technology (keyboard and labels are in place; no screen-reader pass yet)
 - ⬜ Load and security testing at scale

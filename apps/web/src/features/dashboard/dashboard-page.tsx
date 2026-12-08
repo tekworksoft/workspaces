@@ -12,7 +12,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { BarList, ChartCard, StatTile, TrendChart } from '@/components/charts';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
 import { Card, ErrorState, ProgressBar } from '@/components/ui/misc';
 import { PageLoader } from '@/components/ui/spinner';
 import { api, errorMessage } from '@/lib/api';
@@ -74,27 +74,29 @@ export function DashboardPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="flex flex-1 items-center gap-2 text-2xl font-semibold">
-          <LayoutDashboard className="size-6" aria-hidden /> Dashboard
-        </h1>
-        <label htmlFor="dash-project" className="sr-only">
-          Project
-        </label>
-        <NativeSelect
+        <div className="flex-1">
+          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
+          <p className="mt-1 text-fg-muted">
+            How work is moving across {projectId === '' ? 'all projects' : 'this project'}.
+          </p>
+        </div>
+        <Select
           id="dash-project"
-          className="w-52"
-          value={projectId}
-          onChange={(e) => {
-            setProjectId(e.target.value);
+          label="Project"
+          className="w-56"
+          value={projectId === '' ? 'all' : projectId}
+          onChange={(v) => {
+            setProjectId(v === 'all' ? '' : v);
           }}
-        >
-          <option value="">All projects</option>
-          {(projects.data ?? []).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </NativeSelect>
+          options={[
+            { value: 'all', label: 'All projects', icon: <LayoutDashboard aria-hidden /> },
+            ...(projects.data ?? []).map((p) => ({
+              value: p.id,
+              label: p.name,
+              icon: <ProjectIcon icon={p.icon} color={p.color} size="sm" />,
+            })),
+          ]}
+        />
         {canExport ? (
           <Button
             variant="secondary"

@@ -2,18 +2,25 @@ import {
   CalendarRange,
   Columns3,
   Download,
+  Inbox,
+  Layers,
   List,
   Lock,
+  Repeat,
   Search,
   Settings2,
   Timer,
   Upload,
+  UserRound,
+  Users,
+  Zap,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
-import { Input, NativeSelect } from '@/components/ui/input';
-import { Badge, EmptyState, ErrorState } from '@/components/ui/misc';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { Avatar, Badge, EmptyState, ErrorState } from '@/components/ui/misc';
 import { PageLoader } from '@/components/ui/spinner';
 import { errorMessage } from '@/lib/api';
 import { useDebounced } from '@/lib/hooks';
@@ -215,51 +222,46 @@ export function ProjectPage() {
                 }}
               />
             </div>
-            <label htmlFor="assignee-filter" className="sr-only">
-              Assignee
-            </label>
-            <NativeSelect
+            <Select
               id="assignee-filter"
-              className="w-40"
-              value={assigneeId}
-              onChange={(e) => {
-                setParam('assignee', e.target.value);
+              label="Assignee"
+              className="w-48"
+              value={assigneeId === '' ? 'all' : assigneeId}
+              onChange={(v) => {
+                setParam('assignee', v === 'all' ? '' : v);
               }}
-            >
-              <option value="">Everyone</option>
-              <option value="me">Assigned to me</option>
-              {(members.data ?? []).map((m) => (
-                <option key={m.userId} value={m.userId}>
-                  {m.displayName}
-                </option>
-              ))}
-            </NativeSelect>
+              options={[
+                { value: 'all', label: 'Everyone', icon: <Users aria-hidden /> },
+                { value: 'me', label: 'Assigned to me', icon: <UserRound aria-hidden /> },
+                ...(members.data ?? []).map((m) => ({
+                  value: m.userId,
+                  label: m.displayName,
+                  icon: <Avatar name={m.displayName} url={m.avatarUrl} size={18} />,
+                })),
+              ]}
+            />
             {scrum ? (
-              <>
-                <label htmlFor="sprint-filter" className="sr-only">
-                  Sprint
-                </label>
-                <NativeSelect
-                  id="sprint-filter"
-                  className="w-44"
-                  value={sprintScope}
-                  onChange={(e) => {
-                    setParam('sprint', e.target.value === 'active' ? '' : e.target.value);
-                  }}
-                >
-                  <option value="active">Active sprint</option>
-                  {(sprints.data ?? [])
-                    .filter((s) => s.status !== 'active')
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                        {s.status === 'completed' ? ' (done)' : ''}
-                      </option>
-                    ))}
-                  <option value="backlog">Backlog only</option>
-                  <option value="all">All tasks</option>
-                </NativeSelect>
-              </>
+              <Select
+                id="sprint-filter"
+                label="Sprint"
+                className="w-48"
+                value={sprintScope}
+                onChange={(v) => {
+                  setParam('sprint', v === 'active' ? '' : v);
+                }}
+                options={[
+                  { value: 'active', label: 'Active sprint', icon: <Zap aria-hidden /> },
+                  ...(sprints.data ?? [])
+                    .filter((sp) => sp.status !== 'active')
+                    .map((sp) => ({
+                      value: sp.id,
+                      label: sp.status === 'completed' ? `${sp.name} (done)` : sp.name,
+                      icon: <Repeat aria-hidden />,
+                    })),
+                  { value: 'backlog', label: 'Backlog only', icon: <Inbox aria-hidden /> },
+                  { value: 'all', label: 'All tasks', icon: <Layers aria-hidden /> },
+                ]}
+              />
             ) : null}
             {canCreate ? (
               <div className="ml-auto">

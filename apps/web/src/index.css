@@ -28,6 +28,7 @@
   --animate-fade-up: fade-up 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   --animate-scale-in: scale-in 0.18s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   --animate-slide-in-right: slide-in-right 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-slide-in-left: slide-in-left 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   --animate-float: float 6s ease-in-out infinite;
   --animate-gradient: gradient-pan 12s ease infinite;
   --animate-blink: blink 1s steps(2, start) infinite;
@@ -53,6 +54,11 @@
     from {
       opacity: 0;
       transform: translateX(16px);
+    }
+  }
+  @keyframes slide-in-left {
+    from {
+      transform: translateX(-100%);
     }
   }
   @keyframes float {
