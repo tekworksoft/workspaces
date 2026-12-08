@@ -9,6 +9,7 @@ import { Field, Input, NativeSelect } from '@/components/ui/input';
 import { Badge, Card, ErrorState } from '@/components/ui/misc';
 import { PageLoader } from '@/components/ui/spinner';
 import { api, errorMessage } from '@/lib/api';
+import { timeAgo } from '@/lib/utils';
 import { adminKeys, type AdminAiProvider, type AdminPlan } from './hooks';
 
 const ENTITLEMENT_LABELS: Record<string, string> = {
@@ -611,6 +612,18 @@ export function AdminAiPage() {
                   <div className="font-mono text-xs text-fg-muted">
                     {p.provider} · {p.model}
                   </div>
+                  {p.lastError && (!p.lastSuccessAt || (p.lastErrorAt ?? '') > p.lastSuccessAt) ? (
+                    <div
+                      role="alert"
+                      className="mt-1 max-w-md rounded bg-danger/10 px-2 py-1 text-xs break-words text-danger"
+                    >
+                      Last error {p.lastErrorAt ? timeAgo(p.lastErrorAt) : ''}: {p.lastError}
+                    </div>
+                  ) : p.lastSuccessAt ? (
+                    <div className="mt-1 text-xs text-success">
+                      Last answered {timeAgo(p.lastSuccessAt)}
+                    </div>
+                  ) : null}
                 </td>
                 <td className="px-4 py-2.5">
                   {p.keyPresent ? (

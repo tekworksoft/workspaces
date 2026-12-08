@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { readSse } from './sse.js';
 import {
   AiProviderError,
+  providerHttpError,
   type AiProviderAdapter,
   type AiProviderName,
   type AiRequest,
@@ -46,7 +47,11 @@ export class OpenAiCompatibleProvider implements AiProviderAdapter {
           model: config.model,
           stream: true,
           stream_options: { include_usage: true },
-          max_tokens: config.maxOutputTokens,
+          // OpenAI's current models only accept max_completion_tokens; compatible
+          // servers (Groq, OpenRouter, Ollama) still use max_tokens.
+          ...(config.provider === 'openai'
+            ? { max_completion_tokens: config.maxOutputTokens }
+            : { max_tokens: config.maxOutputTokens }),
           messages: [{ role: 'system', content: request.system }, ...request.messages],
         }),
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(config.timeoutMs)]),
@@ -55,12 +60,7 @@ export class OpenAiCompatibleProvider implements AiProviderAdapter {
       if (request.signal.aborted) throw err;
       throw new AiProviderError(`${config.provider} connection failed`, true);
     }
-    if (!res.ok || !res.body) {
-      throw new AiProviderError(
-        `${config.provider} request failed (${res.status})`,
-        res.status === 429 || res.status >= 500,
-      );
-    }
+    if (!res.ok || !res.body) throw await providerHttpError(config.provider, res);
 
     let usage = { inputTokens: 0, outputTokens: 0 };
     let stopReason: string | null = null;

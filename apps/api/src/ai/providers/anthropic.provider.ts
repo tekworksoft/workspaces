@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { Injectable } from '@nestjs/common';
 import {
   AiProviderError,
+  redactSecrets,
   type AiProviderAdapter,
   type AiProviderName,
   type AiRequest,
@@ -64,13 +65,19 @@ export class AnthropicProvider implements AiProviderAdapter {
     } catch (err) {
       if (err instanceof Anthropic.APIUserAbortError) throw err;
       if (err instanceof Anthropic.RateLimitError || err instanceof Anthropic.InternalServerError) {
-        throw new AiProviderError(`Anthropic unavailable (${err.status})`, true);
+        throw new AiProviderError(
+          `anthropic ${err.status}: ${redactSecrets(err.message).slice(0, 300)}`,
+          true,
+        );
       }
       if (err instanceof Anthropic.APIConnectionError) {
         throw new AiProviderError('Anthropic connection failed', true);
       }
       if (err instanceof Anthropic.APIError) {
-        throw new AiProviderError(`Anthropic request failed (${err.status})`, false);
+        throw new AiProviderError(
+          `anthropic ${err.status}: ${redactSecrets(err.message).slice(0, 300)}`,
+          false,
+        );
       }
       throw err;
     }

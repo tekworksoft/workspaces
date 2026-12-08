@@ -6,7 +6,12 @@ import {
 import { describe, expect, it } from 'vitest';
 import { fenceUntrusted } from '../src/ai/prompt.js';
 import { readSse } from '../src/ai/providers/sse.js';
-import { costMicros, type ProviderConfig } from '../src/ai/providers/types.js';
+import {
+  costMicros,
+  providerHttpError,
+  redactSecrets,
+  type ProviderConfig,
+} from '../src/ai/providers/types.js';
 import { extractSuggestions } from '../src/ai/suggestions.js';
 import { toAuthUser } from '../src/auth/token-verifier.js';
 import { loadEnv } from '../src/config/env.js';
@@ -138,5 +143,23 @@ describe('environment', () => {
         CORS_ORIGINS: 'http://app.example.com',
       }),
     ).toThrow(/CORS_ORIGINS/);
+  });
+});
+
+describe('provider errors', () => {
+  it('keeps the provider reason and masks anything that looks like a key', async () => {
+    const res = new Response(
+      JSON.stringify({
+        error: { message: 'Incorrect API key provided: sk-proj-abcdefghijklmnop1234.' },
+      }),
+      { status: 401 },
+    );
+    const err = await providerHttpError('openai', res);
+    expect(err.message).toBe('openai 401: Incorrect API key provided: [redacted].');
+    expect(err.retryable).toBe(false);
+    expect(redactSecrets('key xkeysib-0123456789abcdef in text')).toBe('key [redacted] in text');
+    const busy = await providerHttpError('groq', new Response('overloaded', { status: 503 }));
+    expect(busy.message).toBe('groq 503: overloaded');
+    expect(busy.retryable).toBe(true);
   });
 });

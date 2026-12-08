@@ -63,3 +63,39 @@ export function costMicros(config: ProviderConfig, usage: AiUsage): number {
       1_000_000,
   );
 }
+
+/** Anything that looks like a credential is masked before an error is logged or stored. */
+export function redactSecrets(text: string): string {
+  return text.replace(
+    /\b(sk|xkeysib|xsmtpsib|AIza|gsk|sk-ant|sk-or)[-_A-Za-z0-9]{8,}/g,
+    '[redacted]',
+  );
+}
+
+/**
+ * Builds a readable error from a provider's HTTP error response, e.g.
+ * "openai 401: Incorrect API key provided". Providers put the reason in
+ * error.message (OpenAI, Groq, OpenRouter, Gemini) or error (some proxies).
+ */
+/** The reason a provider gave in its JSON error body, or the raw body text. */
+function errorDetail(text: string): string {
+  try {
+    const body = JSON.parse(text) as { error?: { message?: unknown } | string; message?: unknown };
+    const err = body.error;
+    if (typeof err === 'string') return err;
+    if (typeof err?.message === 'string') return err.message;
+    if (typeof body.message === 'string') return body.message;
+    return text;
+  } catch {
+    return text;
+  }
+}
+
+export async function providerHttpError(provider: string, res: Response): Promise<AiProviderError> {
+  const detail = errorDetail(await res.text().catch(() => ''));
+  const clean = redactSecrets(detail.replace(/\s+/g, ' ').trim()).slice(0, 300);
+  return new AiProviderError(
+    `${provider} ${res.status}${clean ? `: ${clean}` : ''}`,
+    res.status === 429 || res.status >= 500,
+  );
+}
