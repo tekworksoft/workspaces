@@ -345,7 +345,23 @@ describe('HTTP API', () => {
     expect(
       (await teammate.call('GET', `/ai/conversations/${conversation.body.id}/messages`)).status,
     ).toBe(404);
+
+    // Owners can share and delete their conversations; others cannot.
+    expect(
+      (await teammate.call('PATCH', `/ai/conversations/${conversation.body.id}`, { deleted: true }))
+        .status,
+    ).toBe(404);
     expect((await teammate.call('GET', `/tasks/${task.id}/ai/conversations`)).body).toEqual([]);
+    const shared = await owner.call('PATCH', `/ai/conversations/${conversation.body.id}`, {
+      visibility: 'shared',
+    });
+    expect(shared.status).toBe(204);
+    expect((await teammate.call('GET', `/tasks/${task.id}/ai/conversations`)).body).toHaveLength(1);
+    const deleted = await owner.call('PATCH', `/ai/conversations/${conversation.body.id}`, {
+      deleted: true,
+    });
+    expect(deleted.status).toBe(204);
+    expect((await owner.call('GET', `/tasks/${task.id}/ai/conversations`)).body).toEqual([]);
   });
 
   it('explains AI availability and keeps the Super Admin API to platform admins', async () => {

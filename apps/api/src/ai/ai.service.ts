@@ -169,17 +169,16 @@ export class AiService {
     conversationId: string,
     patch: { visibility?: 'private' | 'shared'; deleted?: boolean },
   ) {
-    const updated = await this.db.asUser(user, async (db) => {
-      const { rowCount } = await db.query(
-        `update public.ai_conversations
-            set visibility = coalesce($2, visibility),
-                deleted_at = case when $3 then now() else deleted_at end,
-                updated_at = now()
-          where id = $1 and owner_id = auth.uid() and deleted_at is null`,
-        [conversationId, patch.visibility ?? null, patch.deleted ?? false],
-      );
-      return rowCount ?? 0;
-    });
+    const updated = await withPgErrors(
+      this.db.asUser(user, async (db) => {
+        const rows = await many<{ ok: boolean }>(
+          db,
+          'select app.update_ai_conversation($1, $2, $3) as ok',
+          [conversationId, patch.visibility ?? null, patch.deleted ?? false],
+        );
+        return rows[0]?.ok ? 1 : 0;
+      }),
+    );
     if (updated === 0) throw new NotFoundException({ code: 'NOT_FOUND' });
   }
 
