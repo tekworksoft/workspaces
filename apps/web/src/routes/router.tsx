@@ -116,7 +116,7 @@ export const router = createBrowserRouter([
               {
                 path: 'plans',
                 lazy: () =>
-                  import('@/features/admin/admin-config-pages').then((m) => ({
+                  import('@/features/admin/admin-plans').then((m) => ({
                     Component: m.AdminPlansPage,
                   })),
               },

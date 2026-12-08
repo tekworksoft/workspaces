@@ -54,9 +54,11 @@ export function useProjectLifecycle(project: Project) {
     },
     meta: { silentError: true },
     onSuccess: () => {
-      refresh();
-      toast.success(`${project.name} deleted`);
       void navigate(`/w/${ws.slug}/projects`, { replace: true });
+      // The project is gone: drop its cached data instead of refetching it.
+      qc.removeQueries({ queryKey: ['project', project.id] });
+      void qc.invalidateQueries({ queryKey: ['projects'] });
+      toast.success(`${project.name} deleted`);
     },
     onError: (err) => {
       toast.error(errorMessage(err));
