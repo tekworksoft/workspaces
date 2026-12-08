@@ -38,6 +38,7 @@ import { QuickAddTask } from '../tasks/quick-add';
 import { useCan, useMembers, useWorkflow, useWorkspace } from '../workspaces/hooks';
 import { BoardSettingsDialog } from './board-settings-dialog';
 import { useProject, useSprints } from './hooks';
+import { ArchivedBanner, ProjectActionsMenu } from './project-actions';
 import { ProjectIcon } from './project-icon';
 
 type View = 'board' | 'list' | 'backlog';
@@ -107,6 +108,7 @@ export function ProjectPage() {
 
   return (
     <div className="flex h-full flex-col">
+      <ArchivedBanner project={p} />
       <header
         className="border-b border-border px-4 pt-4"
         style={{ backgroundImage: `linear-gradient(180deg, ${accent}14, transparent)` }}
@@ -173,6 +175,7 @@ export function ProjectPage() {
                 <Settings2 aria-hidden /> Board settings
               </Button>
             ) : null}
+            <ProjectActionsMenu project={p} />
           </div>
         </div>
         <nav className="mt-3 flex gap-1" aria-label="Project views">

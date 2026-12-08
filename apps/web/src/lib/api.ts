@@ -129,6 +129,8 @@ export function errorMessage(err: unknown): string {
       AI_NOT_CONFIGURED: 'AI is not configured for this platform yet.',
       INVITATION_EMAIL_MISMATCH: 'This invitation was sent to a different email address.',
       INVITATION_INVALID: 'This invitation has expired or was revoked.',
+      PROJECT_NOT_ARCHIVED: 'Archive the project before deleting it.',
+      CONFIRMATION_MISMATCH: 'The project key you typed does not match.',
     };
     return (err.code && messages[err.code]) ?? err.message;
   }

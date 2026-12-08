@@ -9,6 +9,7 @@ import { Field, Input, NativeSelect } from '@/components/ui/input';
 import { Badge, Card, ErrorState } from '@/components/ui/misc';
 import { PageLoader } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
+import { confirmAction } from '@/lib/confirm';
 import { api, errorMessage } from '@/lib/api';
 import { cn, timeAgo } from '@/lib/utils';
 import { AdminHeader } from './admin-ui';
@@ -707,7 +708,13 @@ export function AdminAiPage() {
                     size="icon"
                     aria-label={`Delete ${p.label}`}
                     onClick={() => {
-                      if (window.confirm(`Remove ${p.label}?`)) remove.mutate(p.id);
+                      void confirmAction({
+                        title: `Remove ${p.label}?`,
+                        description: 'Workspaces will use the remaining providers.',
+                        confirmLabel: 'Remove',
+                      }).then((ok) => {
+                        if (ok) remove.mutate(p.id);
+                      });
                     }}
                   >
                     <Trash2 aria-hidden />

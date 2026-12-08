@@ -19,6 +19,7 @@ import { Field, Input, NativeSelect, Textarea } from '@/components/ui/input';
 import { Menu, MenuItem } from '@/components/ui/menu';
 import { Badge, EmptyState, ErrorState, ProgressBar } from '@/components/ui/misc';
 import { PageLoader } from '@/components/ui/spinner';
+import { confirmAction } from '@/lib/confirm';
 import { api, errorMessage } from '@/lib/api';
 import type { Project, Sprint, Task, TaskDetail, WorkflowConfig } from '@/lib/types';
 import { cn, formatDate } from '@/lib/utils';
@@ -467,8 +468,13 @@ export function BacklogView({
           <MenuItem
             danger
             onSelect={() => {
-              if (window.confirm(`Delete ${s.name}? Its tasks go back to the backlog.`))
-                remove.mutate(s);
+              void confirmAction({
+                title: `Delete ${s.name}?`,
+                description: 'Its tasks go back to the backlog. No task is deleted.',
+                confirmLabel: 'Delete sprint',
+              }).then((ok) => {
+                if (ok) remove.mutate(s);
+              });
             }}
           >
             <Trash2 aria-hidden /> Delete

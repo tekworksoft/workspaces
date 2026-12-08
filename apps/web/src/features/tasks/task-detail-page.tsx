@@ -35,6 +35,7 @@ import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs } from '@/components/ui/tabs';
 import { Tooltip } from '@/components/ui/tooltip';
+import { confirmAction } from '@/lib/confirm';
 import { api, errorMessage } from '@/lib/api';
 import { qk } from '@/lib/query';
 import { useUi } from '@/lib/theme';
@@ -593,12 +594,13 @@ export function TaskDetailPage() {
                   <MenuItem
                     danger
                     onSelect={() => {
-                      if (
-                        window.confirm(
-                          `Delete ${t.displayId}? It is removed from views; its history is kept for auditing.`,
-                        )
-                      )
-                        remove.mutate();
+                      void confirmAction({
+                        title: `Delete ${t.displayId}?`,
+                        description: 'It is removed from views; its history is kept for auditing.',
+                        confirmLabel: 'Delete task',
+                      }).then((ok) => {
+                        if (ok) remove.mutate();
+                      });
                     }}
                   >
                     <Trash2 aria-hidden /> Delete task

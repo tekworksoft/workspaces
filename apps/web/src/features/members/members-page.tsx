@@ -8,6 +8,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/menu';
 import { Avatar, Badge, Card, ErrorState, ProgressBar } from '@/components/ui/misc';
 import { PageLoader } from '@/components/ui/spinner';
+import { confirmAction } from '@/lib/confirm';
 import { api, errorMessage } from '@/lib/api';
 import { INVITE_ROLE_OPTIONS, roleLabel } from '@/lib/labels';
 import { qk } from '@/lib/query';
@@ -207,12 +208,13 @@ export function MembersPage() {
                     <MenuItem
                       danger
                       onSelect={() => {
-                        if (
-                          window.confirm(
-                            `Remove ${m.displayName} from ${ws.name}? Their work stays in the workspace.`,
-                          )
-                        )
-                          remove.mutate(m.userId);
+                        void confirmAction({
+                          title: `Remove ${m.displayName}?`,
+                          description: `They lose access to ${ws.name}. Their work stays in the workspace.`,
+                          confirmLabel: 'Remove member',
+                        }).then((ok) => {
+                          if (ok) remove.mutate(m.userId);
+                        });
                       }}
                     >
                       Remove from workspace

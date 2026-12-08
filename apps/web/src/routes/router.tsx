@@ -1,6 +1,7 @@
 import { createBrowserRouter, Outlet } from 'react-router';
 import { PageLoader } from '@/components/ui/spinner';
 import { useAuth } from '@/features/auth/auth-context';
+import { ConfirmHost } from '@/components/confirm-dialog';
 import { UpgradeDialog } from '@/features/billing/upgrade-dialog';
 import { AreaGuard } from '@/features/workspaces/area-guard';
 import { LandingPage } from '@/features/landing/landing-page';
@@ -34,6 +35,7 @@ function RootLayout() {
     <>
       <Outlet />
       <UpgradeDialog />
+      <ConfirmHost />
     </>
   );
 }

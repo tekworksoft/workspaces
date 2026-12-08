@@ -4,10 +4,13 @@ import { api } from '@/lib/api';
 import { qk } from '@/lib/query';
 import type { Project, Sprint } from '@/lib/types';
 
-export function useProjects(workspaceId: string) {
+export function useProjects(workspaceId: string, includeArchived = false) {
   return useQuery({
-    queryKey: qk.projects(workspaceId),
-    queryFn: () => api<Project[]>(`/workspaces/${workspaceId}/projects`),
+    queryKey: [...qk.projects(workspaceId), includeArchived ? 'all' : 'active'],
+    queryFn: () =>
+      api<Project[]>(
+        `/workspaces/${workspaceId}/projects${includeArchived ? '?archived=true' : ''}`,
+      ),
   });
 }
 

@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/misc';
 import { PageLoader, Spinner } from '@/components/ui/spinner';
+import { confirmAction } from '@/lib/confirm';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { formatBytes } from '@/lib/plans';
 import { supabase } from '@/lib/supabase';
@@ -249,7 +250,13 @@ export function AttachmentsSection({
                     size="icon"
                     aria-label={`Remove ${a.fileName}`}
                     onClick={() => {
-                      if (window.confirm(`Remove ${a.fileName}?`)) remove.mutate(a);
+                      void confirmAction({
+                        title: `Remove ${a.fileName}?`,
+                        description: 'The file is removed from this task.',
+                        confirmLabel: 'Remove file',
+                      }).then((ok) => {
+                        if (ok) remove.mutate(a);
+                      });
                     }}
                   >
                     <Trash2 aria-hidden />
