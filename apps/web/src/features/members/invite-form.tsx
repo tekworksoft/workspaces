@@ -19,7 +19,8 @@ interface SentInvitation {
   id: string;
   email: string;
   role: string;
-  url: string;
+  /** Missing only if the API is older than the web app. */
+  url?: string;
 }
 
 function CopyLink({ url, email }: { url: string; email: string }) {
@@ -64,7 +65,11 @@ function SentList({
             className="flex items-center gap-2 rounded-lg border border-border p-2 text-sm"
           >
             <span className="min-w-0 flex-1 truncate">{inv.email}</span>
-            <CopyLink url={inv.url} email={inv.email} />
+            {inv.url ? (
+              <CopyLink url={inv.url} email={inv.email} />
+            ) : (
+              <span className="text-xs text-fg-muted">Link not available</span>
+            )}
           </li>
         ))}
       </ul>
