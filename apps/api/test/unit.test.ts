@@ -48,6 +48,23 @@ describe('AI output handling', () => {
     });
   });
 
+  it('keeps up to three proposals of different kinds', () => {
+    const block = (o: unknown) => `\n\`\`\`taskforge-suggestion\n${JSON.stringify(o)}\n\`\`\``;
+    const reply =
+      'Done.' +
+      block({ kind: 'update', changes: { priorityKey: 'high', dueDate: '2026-12-31' } }) +
+      block({ kind: 'update', changes: { title: 'Second update is dropped' } }) +
+      block({ kind: 'description', markdown: 'New text' }) +
+      block({ kind: 'checklist_done', items: [{ text: 'Draft', done: true }] }) +
+      block({ kind: 'comment', markdown: 'Fourth kind is dropped' }) +
+      block({ kind: 'update', changes: {} });
+    expect(extractSuggestions(reply).suggestions.map((x) => x.kind)).toEqual([
+      'update',
+      'description',
+      'checklist_done',
+    ]);
+  });
+
   it('drops malformed or unknown suggestions', () => {
     const reply =
       'A\n```taskforge-suggestion\n{not json}\n```\n```taskforge-suggestion\n{"kind":"delete_task"}\n```';

@@ -378,6 +378,119 @@ describe('HTTP API', () => {
     expect((await owner.call('GET', `/tasks/${task.id}/ai/conversations`)).body).toEqual([]);
   });
 
+  it('reads attachment text and applies confirmed field changes', async () => {
+    const owner = await user();
+    const ws = (
+      await owner.call('POST', '/workspaces', workspaceBody(`aidoc-${randomUUID().slice(0, 6)}`))
+    ).body.id as string;
+    const project = (
+      await owner.call('POST', `/workspaces/${ws}/projects`, { name: 'Finance', key: 'FIN' })
+    ).body;
+    const task = (
+      await owner.call('POST', `/workspaces/${ws}/tasks`, {
+        projectId: project.id,
+        title: 'Prepare audit',
+      })
+    ).body;
+    const other = (
+      await owner.call('POST', `/workspaces/${ws}/tasks`, { projectId: project.id, title: 'Other' })
+    ).body;
+    const attach = (taskId: string, name: string) =>
+      asService(async (db) => {
+        const r = await db.query<{ id: string }>(
+          `insert into attachments (workspace_id, task_id, storage_path, file_name, mime_type, size_bytes, uploaded_by)
+           values ($1::uuid, $2::uuid, $1::text || '/' || $2::text || '/x/' || $3, $3, 'text/plain', 20, $4::uuid)
+           returning id`,
+          [ws, taskId, name, owner.id],
+        );
+        return r.rows[0]!.id;
+      });
+    const mine = await attach(task.id, 'budget.txt');
+    const foreign = await attach(other.id, 'secret.txt');
+    const conversation = (
+      await owner.call('POST', `/tasks/${task.id}/ai/conversations`, { visibility: 'private' })
+    ).body;
+
+    providerReply = [
+      'Updated plan below.',
+      '```taskforge-suggestion',
+      JSON.stringify({
+        kind: 'update',
+        changes: {
+          title: 'Prepare Q4 audit',
+          statusKey: 'in_progress',
+          priorityKey: 'high',
+          dueDate: '2026-12-31',
+          estimateHours: 2.5,
+          labels: ['finance'],
+          assigneeEmails: [owner.email],
+        },
+      }),
+      '```',
+      '```taskforge-suggestion',
+      JSON.stringify({ kind: 'description', markdown: 'Budget is **4200 USD**.' }),
+      '```',
+    ].join('\n');
+    const res = await owner.call('POST', `/ai/conversations/${conversation.id}/messages`, {
+      content: 'Read the files and update the task',
+      documents: [
+        { attachmentId: mine, text: 'Budget: 4200 USD' },
+        { attachmentId: foreign, text: 'SECRET FROM ANOTHER TASK' },
+      ],
+    });
+    expect(res.status).toBe(200);
+    const done = parseSse(res.body as string).at(-1)!;
+    expect((done.suggestions as { kind: string }[]).map((x) => x.kind)).toEqual([
+      'update',
+      'description',
+    ]);
+    const prompt = providerRequests.at(-1)!.messages.at(-1)!.content;
+    expect(prompt).toContain('Budget: 4200 USD');
+    expect(prompt).not.toContain('SECRET FROM ANOTHER TASK');
+    expect(prompt).toContain('Status keys:');
+    expect(prompt).toContain(`<${owner.email}>`);
+    const docUsage = await asService((db) =>
+      db.query<{ used: number }>(
+        `select used from usage_counters where workspace_id = $1 and metric = 'ai_document_analysis'`,
+        [ws],
+      ),
+    );
+    expect(docUsage.rows[0]?.used).toBe(1);
+
+    const applied = await owner.call('POST', `/tasks/${task.id}/ai/apply`, {
+      messageId: done.messageId,
+      suggestion: (done.suggestions as unknown[])[0],
+    });
+    expect(applied.status).toBe(201);
+    const detail = (await owner.call('GET', `/tasks/${task.id}`)).body;
+    expect(detail).toMatchObject({
+      title: 'Prepare Q4 audit',
+      statusKey: 'in_progress',
+      priorityKey: 'high',
+      dueDate: '2026-12-31',
+      estimateMinutes: 150,
+      labels: ['finance'],
+    });
+    expect(detail.assignees.map((a: { userId: string }) => a.userId)).toEqual([owner.id]);
+
+    // With no document analyses left, the reply still comes, without file contents.
+    await asService((db) =>
+      db.query(
+        `update subscriptions set entitlement_overrides = '{"aiDocumentAnalysesPerMonth": 1}' where workspace_id = $1`,
+        [ws],
+      ),
+    );
+    providerReply = 'Here is what I can tell from the names.';
+    const again = await owner.call('POST', `/ai/conversations/${conversation.id}/messages`, {
+      content: 'And now?',
+      documents: [{ attachmentId: mine, text: 'Budget: 4200 USD' }],
+    });
+    expect(again.status).toBe(200);
+    const second = providerRequests.at(-1)!.messages.at(-1)!.content;
+    expect(second).not.toContain('Budget: 4200 USD');
+    expect(second).toContain('File contents were not included');
+  });
+
   it('explains AI availability and keeps the Super Admin API to platform admins', async () => {
     const owner = await user();
     const created = await owner.call(

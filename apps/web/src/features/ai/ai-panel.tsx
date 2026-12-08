@@ -3,6 +3,7 @@ import {
   AI_QUICK_ACTIONS,
   formatRemaining,
   markdownToDoc,
+  type AiDocument,
   type AiQuickAction,
   type AiSuggestion,
   type UsageSummary,
@@ -38,17 +39,20 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Badge, ErrorState } from '@/components/ui/misc';
 import { Select } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { Tooltip } from '@/components/ui/tooltip';
 import { confirmAction } from '@/lib/confirm';
 import { ApiError, api, apiStream, errorMessage } from '@/lib/api';
 import { qk } from '@/lib/query';
-import type { AiConversation, AiMessage, TaskDetail, WorkflowConfig } from '@/lib/types';
+import type { AiConversation, AiMessage, Member, TaskDetail, WorkflowConfig } from '@/lib/types';
+import { cn } from '@/lib/utils';
 import { useUpgrade } from '@/lib/upgrade';
 import { useAuth } from '../auth/auth-context';
 import { RichTextView } from '../editor/rich-text-editor';
 import { useInvalidateTask } from '../tasks/hooks';
 import { useResolutionDraft } from '../tasks/resolution-draft';
-import { useEntitlements } from '../workspaces/hooks';
+import { useEntitlements, useMembers } from '../workspaces/hooks';
+import { collectDocuments, useReadableAttachments } from './attachment-documents';
 
 const ACTION_ICONS: Record<AiQuickAction, ReactNode> = {
   explain: <BookOpen />,
@@ -92,11 +96,141 @@ function suggestionTitle(s: AiSuggestion): string {
       return 'Use as resolution draft';
     case 'priority':
       return 'Change priority';
+    case 'update': {
+      const n = Object.keys(s.changes).length;
+      return `Update ${String(n)} field${n === 1 ? '' : 's'}`;
+    }
+    case 'checklist_done':
+      return `Update ${String(s.items.length)} checklist item${s.items.length === 1 ? '' : 's'}`;
   }
 }
 
-function SuggestionPreview({ s, config }: { s: AiSuggestion; config: WorkflowConfig | undefined }) {
+const FIELD_LABELS: Record<string, string> = {
+  title: 'Title',
+  statusKey: 'Status',
+  priorityKey: 'Priority',
+  typeKey: 'Type',
+  startDate: 'Start date',
+  dueDate: 'Due date',
+  storyPoints: 'Story points',
+  estimateHours: 'Estimate (hours)',
+  labels: 'Labels',
+  assigneeEmails: 'Assignees',
+};
+
+/** Current and proposed values of every field an "update" proposal touches. */
+function UpdateDiff({
+  changes,
+  task,
+  config,
+  members,
+}: {
+  changes: Extract<AiSuggestion, { kind: 'update' }>['changes'];
+  task: TaskDetail;
+  config: WorkflowConfig | undefined;
+  members: Member[];
+}) {
+  const nameOf = (list: { key: string; name: string }[] | undefined, key: string) =>
+    list?.find((x) => x.key === key)?.name ?? key;
+  const show = (v: unknown): string => {
+    if (v === null || v === undefined) return '—';
+    if (Array.isArray(v)) return v.length === 0 ? '—' : v.map((x) => show(x)).join(', ');
+    if (typeof v === 'string') return v;
+    if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+    return JSON.stringify(v);
+  };
+  const rows = Object.entries(changes).map(([field, next]) => {
+    let before: string;
+    let after: string;
+    switch (field) {
+      case 'statusKey':
+        before = nameOf(config?.statuses, task.statusKey);
+        after = nameOf(config?.statuses, String(next));
+        break;
+      case 'priorityKey':
+        before = nameOf(config?.priorities, task.priorityKey);
+        after = nameOf(config?.priorities, String(next));
+        break;
+      case 'typeKey':
+        before = nameOf(config?.types, task.typeKey);
+        after = nameOf(config?.types, String(next));
+        break;
+      case 'estimateHours':
+        before = show(task.estimateMinutes === null ? null : task.estimateMinutes / 60);
+        after = show(next);
+        break;
+      case 'assigneeEmails':
+        before = show(task.assignees.map((a) => a.displayName));
+        after = show(
+          (next as string[]).map(
+            (e) => members.find((m) => m.email.toLowerCase() === e.toLowerCase())?.displayName ?? e,
+          ),
+        );
+        break;
+      default:
+        before = show((task as unknown as Record<string, unknown>)[field]);
+        after = show(next);
+    }
+    return { field, before, after };
+  });
+  return (
+    <div className="overflow-hidden rounded-xl border border-border">
+      <table className="w-full text-sm">
+        <thead className="bg-surface-muted/70 text-left text-xs text-fg-muted">
+          <tr>
+            <th className="px-3 py-2 font-medium">Field</th>
+            <th className="px-3 py-2 font-medium">Now</th>
+            <th className="px-3 py-2 font-medium">After</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.field} className="border-t border-border">
+              <td className="px-3 py-2 font-medium">{FIELD_LABELS[r.field] ?? r.field}</td>
+              <td className="px-3 py-2 text-fg-muted line-through decoration-fg-muted/40">
+                {r.before}
+              </td>
+              <td className="px-3 py-2 font-medium text-success">{r.after}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function SuggestionPreview({
+  s,
+  config,
+  task,
+  members,
+}: {
+  s: AiSuggestion;
+  config: WorkflowConfig | undefined;
+  task: TaskDetail;
+  members: Member[];
+}) {
   switch (s.kind) {
+    case 'update':
+      return <UpdateDiff changes={s.changes} task={task} config={config} members={members} />;
+    case 'checklist_done':
+      return (
+        <ul className="space-y-1 text-sm">
+          {s.items.map((i, n) => (
+            <li key={n} className="flex items-center gap-2">
+              <span
+                className={cn(
+                  'flex size-4 items-center justify-center rounded border text-[10px]',
+                  i.done ? 'border-success bg-success text-white' : 'border-border',
+                )}
+              >
+                {i.done ? '✓' : ''}
+              </span>
+              <span className={cn(i.done && 'text-fg-muted line-through')}>{i.text}</span>
+            </li>
+          ))}
+        </ul>
+      );
     case 'subtasks':
       return (
         <ul className="list-disc space-y-0.5 pl-5 text-sm">
@@ -153,6 +287,7 @@ function SuggestionCard({
   const invalidate = useInvalidateTask();
   const qc = useQueryClient();
   const setDraft = useResolutionDraft((st) => st.setDraft);
+  const members = useMembers(task.workspaceId);
   const apply = useMutation({
     mutationFn: () =>
       api<unknown>(`/tasks/${task.id}/ai/apply`, {
@@ -201,7 +336,9 @@ function SuggestionCard({
             ? 'This replaces the current description. The current text stays in the description history and can be restored.'
             : s.kind === 'resolution'
               ? 'The text is placed in the resolution form; nothing is submitted until you submit it.'
-              : 'Review the AI suggestion. It is applied only when you confirm, and the activity log records it as an AI-assisted change.'
+              : s.kind === 'update'
+                ? 'Check each change. They are applied together with your permissions and the workflow rules, and the activity log records them as AI-assisted.'
+                : 'Review the AI suggestion. It is applied only when you confirm, and the activity log records it as an AI-assisted change.'
         }
         footer={
           <>
@@ -224,7 +361,7 @@ function SuggestionCard({
           </>
         }
       >
-        <SuggestionPreview s={s} config={config} />
+        <SuggestionPreview s={s} config={config} task={task} members={members.data ?? []} />
       </Dialog>
     </div>
   );
@@ -239,6 +376,8 @@ interface AiStatus {
 interface LiveReply {
   text: string;
   pendingUser: string;
+  /** Shown before the first words arrive, e.g. while reading attachments. */
+  phase?: string;
 }
 
 export function AiPanel({
@@ -266,6 +405,8 @@ export function AiPanel({
   const [input, setInput] = useState('');
   const [live, setLive] = useState<LiveReply | null>(null);
   const [newShared, setNewShared] = useState(false);
+  const [readFiles, setReadFiles] = useState(true);
+  const { readable } = useReadableAttachments(task.id);
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -316,16 +457,34 @@ export function AiPanel({
     const label = body.quickAction
       ? AI_QUICK_ACTION_LABELS[body.quickAction]
       : (body.content ?? '');
-    setLive({ text: '', pendingUser: label });
+    const withFiles =
+      readable.length > 0 && (readFiles || body.quickAction === 'analyze_attachments');
+    setLive({
+      text: '',
+      pendingUser: label,
+      ...(withFiles
+        ? {
+            phase: `Reading ${String(readable.length)} file${readable.length === 1 ? '' : 's'}…`,
+          }
+        : {}),
+    });
     setInput('');
     const controller = new AbortController();
     abortRef.current = controller;
     let convId = activeId;
     try {
+      let documents: AiDocument[] = [];
+      if (withFiles) {
+        const collected = await collectDocuments(readable);
+        documents = collected.documents;
+        if (collected.failed.length > 0)
+          toast.message(`Could not read: ${collected.failed.join(', ')}`);
+        setLive((l) => (l ? { ...l, phase: 'Thinking…' } : l));
+      }
       convId ??= await createConversation();
       for await (const event of apiStream(
         `/ai/conversations/${convId}/messages`,
-        body,
+        documents.length > 0 ? { ...body, documents } : body,
         controller.signal,
       )) {
         if (event.type === 'delta' && typeof event.text === 'string') {
@@ -355,6 +514,7 @@ export function AiPanel({
   };
 
   const summary = usage ?? entitlements.data?.usage.aiRequests ?? null;
+  const docUsage = entitlements.data?.usage.aiDocumentAnalyses ?? null;
   const own = active?.ownerId === user?.id;
   const unavailable = status.data && !status.data.available ? status.data.reasons : null;
   const blocked = live !== null || Boolean(unavailable);
@@ -626,7 +786,13 @@ export function AiPanel({
                 {live.text ? (
                   <Markdown text={live.text.replace(/```taskforge-suggestion[\s\S]*$/, '')} />
                 ) : (
-                  <span className="flex items-center gap-1 py-1" aria-label="Thinking">
+                  <span
+                    className="flex items-center gap-2 py-1"
+                    aria-label={live.phase ?? 'Thinking'}
+                  >
+                    {live.phase ? (
+                      <span className="text-xs text-fg-muted">{live.phase}</span>
+                    ) : null}
                     {[0, 150, 300].map((d) => (
                       <span
                         key={d}
@@ -682,6 +848,22 @@ export function AiPanel({
             />
           </div>
         </div>
+        {readable.length > 0 ? (
+          <label className="flex items-center gap-2 rounded-xl bg-surface-muted/70 px-2.5 py-1.5 text-xs">
+            <Switch
+              label="Read attachments with each message"
+              checked={readFiles}
+              onChange={setReadFiles}
+            />
+            <Paperclip className="size-3.5 text-fg-muted" aria-hidden />
+            <span className="flex-1">
+              Read {readable.length} attachment{readable.length === 1 ? '' : 's'}
+              {docUsage
+                ? ` · ${docUsage.limit === null ? 'unlimited' : `${String(Math.max(docUsage.limit - docUsage.used, 0))} document analyses left`}`
+                : ''}
+            </span>
+          </label>
+        ) : null}
         <form
           className="flex items-end gap-2 rounded-2xl border border-border bg-surface p-1.5 shadow-xs transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-4 focus-within:ring-brand-500/15"
           onSubmit={(e) => {
