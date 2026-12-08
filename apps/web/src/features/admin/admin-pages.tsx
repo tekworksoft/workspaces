@@ -4,16 +4,14 @@ import {
   ArrowLeft,
   Bot,
   Building2,
-  CalendarDays,
   CheckSquare,
-  Clock,
   CreditCard,
   FolderKanban,
+  HardDrive,
   LayoutDashboard,
   ScrollText,
-  Search,
   ShieldAlert,
-  ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Users,
   type LucideIcon,
@@ -21,34 +19,27 @@ import {
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
-import { BarList, ChartCard, StatTile, TrendChart } from '@/components/charts';
 import { WorkspaceBadge } from '@/components/brand';
-import { DataTable } from '@/components/data-table';
+import { BarList, ChartCard, StatTile, TrendChart } from '@/components/charts';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
-import { todayIso } from '@/lib/dates';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, NativeSelect, Textarea } from '@/components/ui/input';
 import { Avatar, Badge, Card, ErrorState } from '@/components/ui/misc';
+import { Select } from '@/components/ui/select';
 import { PageLoader } from '@/components/ui/spinner';
 import { api, errorMessage } from '@/lib/api';
-import { useDebounced } from '@/lib/hooks';
+import { todayIso } from '@/lib/dates';
 import { roleLabel } from '@/lib/labels';
 import { formatBytes, planName } from '@/lib/plans';
 import { cn, formatDate, timeAgo } from '@/lib/utils';
-import { useAuth } from '../auth/auth-context';
+import { AdminHeader, AuditDetails, EventPill, PlanBadge, StorageMeter } from './admin-ui';
 import {
   adminKeys,
-  type AdminAuditEntry,
   type AdminOverview,
-  type AdminUserRow,
+  type AdminStorageSummary,
   type AdminWorkspaceDetail,
-  type AdminWorkspaceRow,
 } from './hooks';
-import { AdminHeader, AuditDetails, eventKind, EventPill, PlanBadge, StatusDot } from './admin-ui';
-
-/** Admin lists load this many matching rows; the table sorts and pages them. */
-const PAGE = 200;
 
 function shortDay(iso: string): string {
   return new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, {
@@ -61,6 +52,10 @@ export function AdminOverviewPage() {
   const q = useQuery({
     queryKey: adminKeys.overview,
     queryFn: () => api<AdminOverview>('/admin/overview'),
+  });
+  const storage = useQuery({
+    queryKey: adminKeys.storage,
+    queryFn: () => api<AdminStorageSummary>('/admin/storage'),
   });
   if (q.isPending) return <PageLoader />;
   if (q.error)
@@ -123,6 +118,28 @@ export function AdminOverviewPage() {
           hint={`Provider cost $${(o.aiCostMicros30d / 1_000_000).toFixed(2)}`}
         />
       </div>
+      <Link
+        to="/admin/storage"
+        className="group flex flex-wrap items-center gap-4 rounded-2xl border border-border bg-surface-raised p-5 shadow-[var(--shadow-soft)] transition hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)]"
+      >
+        <span className="flex size-10 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-sm">
+          <HardDrive className="size-5" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium text-fg-muted">File storage</span>
+          <span className="block text-2xl font-bold tracking-tight">
+            {storage.data ? formatBytes(storage.data.totalBytes) : '—'}
+            <span className="ml-2 text-sm font-normal text-fg-muted">
+              {storage.data
+                ? `${storage.data.files.toLocaleString()} files · ${String(storage.data.nearLimit)} near their limit`
+                : ''}
+            </span>
+          </span>
+        </span>
+        <span className="text-sm font-medium text-brand-600 group-hover:underline">
+          Manage storage →
+        </span>
+      </Link>
       <div className="grid gap-4 lg:grid-cols-3">
         <ChartCard
           className="lg:col-span-2"
@@ -149,188 +166,6 @@ export function AdminOverviewPage() {
           <BarList items={plans} valueLabel="workspaces" />
         </ChartCard>
       </div>
-    </div>
-  );
-}
-
-/** Server-side search box used by the admin lists (they span every workspace). */
-function ServerSearch({
-  value,
-  onChange,
-  placeholder,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder: string;
-}) {
-  return (
-    <div className="relative w-full max-w-sm">
-      <Search
-        className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-fg-muted"
-        aria-hidden
-      />
-      <Input
-        aria-label={placeholder}
-        className="pl-8"
-        placeholder={placeholder}
-        value={value}
-        onChange={(e) => {
-          onChange(e.target.value);
-        }}
-      />
-    </div>
-  );
-}
-
-function TotalNote({ shown, total }: { shown: number; total: number }) {
-  if (total <= shown) return null;
-  return (
-    <span className="text-xs text-fg-muted">
-      Showing the newest {shown} of {total.toLocaleString()}. Search to narrow down.
-    </span>
-  );
-}
-
-export function AdminWorkspacesPage() {
-  const [search, setSearch] = useState('');
-  const term = useDebounced(search.trim(), 300);
-  const q = useQuery({
-    queryKey: adminKeys.workspaces(term, 0),
-    placeholderData: (prev) => prev,
-    queryFn: () =>
-      api<{ total: number; items: AdminWorkspaceRow[] }>(
-        `/admin/workspaces?${new URLSearchParams({ search: term, limit: String(PAGE), offset: '0' }).toString()}`,
-      ),
-  });
-  return (
-    <div className="mx-auto max-w-7xl p-6 lg:p-8">
-      <AdminHeader
-        icon={Building2}
-        title="Workspaces"
-        subtitle="Every workspace on the platform. Open one to change its plan or suspend it."
-      />
-      {q.data ? <PlanSummary items={q.data.items} total={q.data.total} /> : null}
-      {q.error ? <ErrorState error={errorMessage(q.error)} /> : null}
-      {q.data ? (
-        <DataTable
-          caption="Workspaces"
-          data={q.data.items}
-          getRowId={(w) => w.id}
-          searchable={false}
-          toolbar={
-            <>
-              <ServerSearch
-                value={search}
-                onChange={setSearch}
-                placeholder="Search by name, URL or owner email"
-              />
-              <TotalNote shown={q.data.items.length} total={q.data.total} />
-            </>
-          }
-          initialSorting={[{ id: 'created', desc: true }]}
-          initialHidden={{ pending: false }}
-          empty="No workspaces match."
-          columns={[
-            {
-              id: 'name',
-              header: 'Workspace',
-              accessorKey: 'name',
-              enableHiding: false,
-              meta: { label: 'Workspace' },
-              cell: ({ row }) => (
-                <Link
-                  to={`/admin/workspaces/${row.original.id}`}
-                  className="group flex items-center gap-3"
-                >
-                  <WorkspaceBadge name={row.original.name} size="sm" />
-                  <span className="min-w-0">
-                    <span className="block truncate font-semibold group-hover:text-brand-700 dark:group-hover:text-brand-100">
-                      {row.original.name}
-                    </span>
-                    <span className="block truncate text-xs text-fg-muted">
-                      /{row.original.slug}
-                    </span>
-                  </span>
-                </Link>
-              ),
-            },
-            {
-              id: 'owner',
-              header: 'Owner',
-              accessorFn: (w) => `${w.ownerName} ${w.ownerEmail}`,
-              meta: { label: 'Owner' },
-              cell: ({ row }) => (
-                <span className="flex items-center gap-2.5">
-                  <Avatar name={row.original.ownerName} size={28} />
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{row.original.ownerName}</span>
-                    <span className="block truncate text-xs text-fg-muted">
-                      {row.original.ownerEmail}
-                    </span>
-                  </span>
-                </span>
-              ),
-            },
-            {
-              id: 'plan',
-              header: 'Plan',
-              accessorKey: 'planCode',
-              meta: { label: 'Plan' },
-              cell: ({ row }) => <PlanBadge code={row.original.planCode} />,
-            },
-            {
-              id: 'status',
-              header: 'Status',
-              accessorKey: 'status',
-              meta: { label: 'Status' },
-              cell: ({ row }) => <StatusDot status={row.original.status} />,
-            },
-            {
-              id: 'members',
-              header: 'Members',
-              accessorKey: 'members',
-              meta: { label: 'Members', align: 'right' },
-              cell: ({ row }) => <CountChip icon={Users} value={row.original.members} />,
-            },
-            {
-              id: 'pending',
-              header: 'Pending invites',
-              accessorKey: 'pendingInvitations',
-              meta: { label: 'Pending invitations', align: 'right' },
-            },
-            {
-              id: 'projects',
-              header: 'Projects',
-              accessorKey: 'projects',
-              meta: { label: 'Projects', align: 'right' },
-              cell: ({ row }) => <CountChip icon={FolderKanban} value={row.original.projects} />,
-            },
-            {
-              id: 'tasks',
-              header: 'Tasks',
-              accessorKey: 'tasks',
-              meta: { label: 'Tasks', align: 'right' },
-              cell: ({ row }) => <CountChip icon={CheckSquare} value={row.original.tasks} />,
-            },
-            {
-              id: 'ai',
-              header: 'AI this month',
-              accessorKey: 'aiUsed',
-              meta: { label: 'AI requests this month', align: 'right' },
-              cell: ({ row }) => <CountChip icon={Sparkles} value={row.original.aiUsed} />,
-            },
-            {
-              id: 'created',
-              header: 'Created',
-              accessorKey: 'createdAt',
-              meta: { label: 'Created', className: 'whitespace-nowrap text-fg-muted' },
-              cell: ({ row }) => formatDate(row.original.createdAt),
-            },
-          ]}
-        />
-      ) : (
-        <PageLoader />
-      )}
     </div>
   );
 }
@@ -520,6 +355,7 @@ export function AdminWorkspacePage() {
   const { workspaceId = '' } = useParams();
   const [planOpen, setPlanOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
+  const [limitsOpen, setLimitsOpen] = useState(false);
   const q = useQuery({
     queryKey: adminKeys.workspace(workspaceId),
     queryFn: () => api<AdminWorkspaceDetail>(`/admin/workspaces/${workspaceId}`),
@@ -579,6 +415,15 @@ export function AdminWorkspacePage() {
               <CreditCard aria-hidden /> Change plan
             </Button>
             <Button
+              variant="secondary"
+              className="border-white/30 bg-white/10 text-white hover:bg-white/20"
+              onClick={() => {
+                setLimitsOpen(true);
+              }}
+            >
+              <SlidersHorizontal aria-hidden /> Custom limits
+            </Button>
+            <Button
               variant={ws.status === 'active' ? 'danger' : 'secondary'}
               onClick={() => {
                 setStatusOpen(true);
@@ -616,6 +461,34 @@ export function AdminWorkspacePage() {
           limit={ws.entitlements.aiRequestsPerMonth}
         />
       </div>
+      <Card className="flex flex-wrap items-center gap-5">
+        <span className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-sm">
+          <HardDrive className="size-5" aria-hidden />
+        </span>
+        <div className="min-w-48 flex-1">
+          <p className="text-sm font-semibold">File storage</p>
+          <p className="text-xs text-fg-muted">
+            {Object.hasOwn(ws.subscription.overrides, 'storageBytes')
+              ? 'Custom limit for this workspace'
+              : `From the ${planName(ws.subscription.planCode)} plan`}
+          </p>
+        </div>
+        <div className="w-full sm:w-80">
+          <StorageMeter
+            used={ws.usage.attachmentsBytes}
+            limit={limitOf(ws.entitlements.storageBytes)}
+          />
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            setLimitsOpen(true);
+          }}
+        >
+          Change limit
+        </Button>
+      </Card>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="overflow-hidden p-0">
           <h2 className="flex items-center gap-2 border-b border-border px-5 py-3.5 text-sm font-semibold">
@@ -714,320 +587,15 @@ export function AdminWorkspacePage() {
         </ul>
       </Card>
       {planOpen ? <ChangePlanDialog ws={ws} open onOpenChange={setPlanOpen} /> : null}
-      {statusOpen ? <StatusDialog ws={ws} open onOpenChange={setStatusOpen} /> : null}
-    </div>
-  );
-}
-
-export function AdminUsersPage() {
-  const { user } = useAuth();
-  const qc = useQueryClient();
-  const [search, setSearch] = useState('');
-  const term = useDebounced(search.trim(), 300);
-  const q = useQuery({
-    queryKey: adminKeys.users(term, 0),
-    placeholderData: (prev) => prev,
-    queryFn: () =>
-      api<{ total: number; items: AdminUserRow[] }>(
-        `/admin/users?${new URLSearchParams({ search: term, limit: String(PAGE), offset: '0' }).toString()}`,
-      ),
-  });
-  const toggle = useMutation({
-    mutationFn: (v: { id: string; admin: boolean }) =>
-      api<unknown>(`/admin/users/${v.id}/platform-admin`, {
-        method: 'POST',
-        body: { admin: v.admin },
-      }),
-    onSuccess: (_r, v) => {
-      void qc.invalidateQueries({ queryKey: ['admin', 'users'] });
-      toast.success(v.admin ? 'Granted Super Admin access' : 'Removed Super Admin access');
-    },
-  });
-  return (
-    <div className="mx-auto max-w-6xl p-6 lg:p-8">
-      <AdminHeader
-        icon={Users}
-        title="Users"
-        subtitle="Everyone with an account. Super Admins can see and manage every workspace."
-      />
-      {q.error ? <ErrorState error={errorMessage(q.error)} /> : null}
-      {q.data ? (
-        <DataTable
-          caption="Users"
-          data={q.data.items}
-          getRowId={(u) => u.id}
-          searchable={false}
-          toolbar={
-            <>
-              <ServerSearch
-                value={search}
-                onChange={setSearch}
-                placeholder="Search by name or email"
-              />
-              <TotalNote shown={q.data.items.length} total={q.data.total} />
-            </>
-          }
-          initialSorting={[{ id: 'joined', desc: true }]}
-          columns={[
-            {
-              id: 'user',
-              header: 'User',
-              accessorFn: (u) => `${u.displayName} ${u.email}`,
-              enableHiding: false,
-              meta: { label: 'User' },
-              cell: ({ row }) => (
-                <span className="flex items-center gap-3">
-                  <Avatar name={row.original.displayName} size={36} />
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{row.original.displayName}</span>
-                    <span className="block truncate text-xs text-fg-muted">
-                      {row.original.email}
-                    </span>
-                  </span>
-                </span>
-              ),
-            },
-            {
-              id: 'workspaces',
-              header: 'Workspaces',
-              accessorKey: 'workspaces',
-              meta: { label: 'Workspaces', align: 'right' },
-              cell: ({ row }) => <CountChip icon={Building2} value={row.original.workspaces} />,
-            },
-            {
-              id: 'owns',
-              header: 'Owns',
-              accessorKey: 'ownedWorkspaces',
-              meta: { label: 'Owned workspaces', align: 'right' },
-            },
-            {
-              id: 'joined',
-              header: 'Joined',
-              accessorKey: 'createdAt',
-              meta: { label: 'Joined', className: 'whitespace-nowrap text-fg-muted' },
-              cell: ({ row }) => formatDate(row.original.createdAt),
-            },
-            {
-              id: 'admin',
-              header: 'Super Admin',
-              accessorFn: (u) => (u.isPlatformAdmin ? 1 : 0),
-              sortDescFirst: true,
-              meta: { label: 'Super Admin' },
-              cell: ({ row }) => {
-                const u = row.original;
-                return u.isPlatformAdmin ? (
-                  <span className="inline-flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-brand-600 to-accent-600 px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm">
-                      <ShieldCheck className="size-3" aria-hidden /> Super Admin
-                    </span>
-                    {u.id !== user?.id ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          if (window.confirm(`Remove Super Admin access from ${u.email}?`))
-                            toggle.mutate({ id: u.id, admin: false });
-                        }}
-                      >
-                        Remove
-                      </Button>
-                    ) : (
-                      <span className="text-xs text-fg-muted">(you)</span>
-                    )}
-                  </span>
-                ) : (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Give ${u.email} full Super Admin access to every workspace?`,
-                        )
-                      )
-                        toggle.mutate({ id: u.id, admin: true });
-                    }}
-                  >
-                    Make admin
-                  </Button>
-                );
-              },
-            },
-          ]}
+      {limitsOpen ? (
+        <LimitsDialog
+          ws={ws}
+          onClose={() => {
+            setLimitsOpen(false);
+          }}
         />
-      ) : (
-        <PageLoader />
-      )}
-    </div>
-  );
-}
-
-export function AdminAuditPage() {
-  const q = useQuery({
-    queryKey: adminKeys.audit,
-    queryFn: () => api<AdminAuditEntry[]>('/admin/audit?limit=500'),
-  });
-  if (q.isPending) return <PageLoader />;
-  if (q.error)
-    return (
-      <div className="p-6">
-        <ErrorState error={errorMessage(q.error)} />
-      </div>
-    );
-  return (
-    <div className="mx-auto max-w-7xl p-6 lg:p-8">
-      <AdminHeader
-        icon={ScrollText}
-        title="Audit log"
-        subtitle="Security-relevant events, newest first. Entries are hash-chained and cannot be edited."
-      />
-      <AuditSummary entries={q.data} />
-      <DataTable
-        caption="Audit log"
-        data={q.data}
-        getRowId={(a) => String(a.id)}
-        searchPlaceholder="Filter events, people or workspaces…"
-        initialSorting={[{ id: 'when', desc: true }]}
-        pageSize={50}
-        empty="No events yet."
-        columns={[
-          {
-            id: 'when',
-            header: 'When',
-            accessorKey: 'createdAt',
-            meta: { label: 'When', className: 'whitespace-nowrap text-fg-muted' },
-            cell: ({ row }) => (
-              <span title={new Date(row.original.createdAt).toLocaleString()}>
-                <span className="block font-medium text-fg">{timeAgo(row.original.createdAt)}</span>
-                <span className="block text-xs">
-                  {new Date(row.original.createdAt).toLocaleTimeString(undefined, {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </span>
-              </span>
-            ),
-          },
-          {
-            id: 'action',
-            header: 'Action',
-            accessorFn: (a) => eventKind(a.action).label,
-            meta: { label: 'Action' },
-            cell: ({ row }) => <EventPill action={row.original.action} />,
-          },
-          {
-            id: 'actor',
-            header: 'Who',
-            accessorFn: (a) => a.actor ?? 'system',
-            meta: { label: 'Who' },
-            cell: ({ row }) => (
-              <span className="flex items-center gap-2">
-                <Avatar name={row.original.actor ?? 'System'} size={26} />
-                <span className="max-w-48 truncate">{row.original.actor ?? 'System'}</span>
-              </span>
-            ),
-          },
-          {
-            id: 'workspace',
-            header: 'Workspace',
-            accessorFn: (a) => a.workspace ?? '—',
-            meta: { label: 'Workspace' },
-            cell: ({ row }) =>
-              row.original.workspace ? (
-                <span className="flex items-center gap-2">
-                  <WorkspaceBadge
-                    name={row.original.workspace}
-                    size="sm"
-                    className="size-6 rounded-md text-[11px]"
-                  />
-                  <span className="max-w-40 truncate">{row.original.workspace}</span>
-                </span>
-              ) : (
-                <span className="text-xs text-fg-muted">Platform</span>
-              ),
-          },
-          {
-            id: 'details',
-            header: 'Details',
-            enableSorting: false,
-            accessorFn: (a) => JSON.stringify(a.metadata),
-            meta: { label: 'Details' },
-            cell: ({ row }) => <AuditDetails metadata={row.original.metadata} />,
-          },
-        ]}
-      />
-    </div>
-  );
-}
-
-function CountChip({ icon: Icon, value }: { icon: LucideIcon; value: number }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
-        value > 0
-          ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-100'
-          : 'text-fg-muted',
-      )}
-    >
-      <Icon className="size-3.5 opacity-70" aria-hidden />
-      {value.toLocaleString()}
-    </span>
-  );
-}
-
-/** Small summary row above the workspaces table: how many on each plan. */
-function PlanSummary({ items, total }: { items: AdminWorkspaceRow[]; total: number }) {
-  const suspended = items.filter((w) => w.status === 'suspended').length;
-  return (
-    <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-      <span className="rounded-full bg-surface-raised px-3 py-1 font-semibold shadow-[var(--shadow-soft)] ring-1 ring-border">
-        {total.toLocaleString()} {total === 1 ? 'workspace' : 'workspaces'}
-      </span>
-      {PLAN_CODES.map((code) => {
-        const n = items.filter((w) => w.planCode === code).length;
-        return n > 0 ? (
-          <span key={code} className="inline-flex items-center gap-1.5">
-            <PlanBadge code={code} />
-            <span className="text-xs text-fg-muted tabular-nums">{n}</span>
-          </span>
-        ) : null;
-      })}
-      {suspended > 0 ? (
-        <span className="rounded-full bg-danger/10 px-2.5 py-0.5 text-xs font-medium text-danger">
-          {suspended} suspended
-        </span>
       ) : null}
-    </div>
-  );
-}
-
-/** Counts of the loaded events: today, this week, and changes made by Super Admins. */
-function AuditSummary({ entries }: { entries: AdminAuditEntry[] }) {
-  const [now] = useState(() => Date.now());
-  const day = 86_400_000;
-  const today = entries.filter((e) => now - new Date(e.createdAt).getTime() < day).length;
-  const week = entries.filter((e) => now - new Date(e.createdAt).getTime() < 7 * day).length;
-  const admin = entries.filter((e) => e.action.startsWith('admin.')).length;
-  const members = entries.filter((e) => e.action.startsWith('member.')).length;
-  return (
-    <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <StatTile icon={<Clock />} label="Last 24 hours" value={today} />
-      <StatTile icon={<CalendarDays />} accent="sky" label="Last 7 days" value={week} />
-      <StatTile
-        icon={<ShieldCheck />}
-        accent="amber"
-        label="Super Admin changes"
-        value={admin}
-        hint="Plans, limits and AI providers"
-      />
-      <StatTile
-        icon={<Users />}
-        accent="emerald"
-        label="Membership events"
-        value={members}
-        hint="Invites, joins, role changes"
-      />
+      {statusOpen ? <StatusDialog ws={ws} open onOpenChange={setStatusOpen} /> : null}
     </div>
   );
 }
@@ -1083,5 +651,219 @@ function UsageTile({
       ) : null}
       {note ? <p className="mt-2 text-xs text-fg-muted">{note}</p> : null}
     </div>
+  );
+}
+
+/** An entitlement value as a limit: a number, null for unlimited, undefined if not set. */
+function limitOf(v: unknown): number | null | undefined {
+  if (typeof v === 'number') return v;
+  return v === null ? null : undefined;
+}
+
+const GB = 1024 ** 3;
+
+const LIMIT_FIELDS: {
+  key: string;
+  label: string;
+  unit?: string;
+  toInput: (v: number) => string;
+  fromInput: (v: number) => number;
+  format: (v: number) => string;
+}[] = [
+  {
+    key: 'storageBytes',
+    label: 'File storage',
+    unit: 'GB',
+    toInput: (v) => String(Math.round((v / GB) * 100) / 100),
+    fromInput: (v) => Math.round(v * GB),
+    format: (v) => formatBytes(v),
+  },
+  ...[
+    ['maxMembers', 'Seats (members + pending invites)'],
+    ['maxProjects', 'Projects'],
+    ['maxActiveTasks', 'Active tasks'],
+    ['aiRequestsPerMonth', 'AI requests / month'],
+  ].map(([key = '', label = '']) => ({
+    key,
+    label,
+    toInput: (v: number) => String(v),
+    fromInput: (v: number) => Math.round(v),
+    format: (v: number) => v.toLocaleString(),
+  })),
+];
+
+type LimitMode = 'plan' | 'custom' | 'unlimited';
+
+/**
+ * Per-workspace limits that replace the plan's. "Plan default" removes the
+ * override. Lowering a limit never deletes data; it only blocks new items.
+ */
+function LimitsDialog({ ws, onClose }: { ws: AdminWorkspaceDetail; onClose: () => void }) {
+  const qc = useQueryClient();
+  const plans = useQuery({
+    queryKey: adminKeys.plans,
+    queryFn: () => api<{ code: string; entitlements: Record<string, unknown> }[]>('/admin/plans'),
+  });
+  const planEnt = plans.data?.find((p) => p.code === ws.subscription.planCode)?.entitlements ?? {};
+  const overrides = ws.subscription.overrides;
+  const [rows, setRows] = useState(() =>
+    Object.fromEntries(
+      LIMIT_FIELDS.map((f) => {
+        const has = Object.hasOwn(overrides, f.key);
+        const v = overrides[f.key];
+        const mode: LimitMode = !has ? 'plan' : v === null ? 'unlimited' : 'custom';
+        return [f.key, { mode, value: typeof v === 'number' ? f.toInput(v) : '' }];
+      }),
+    ),
+  );
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const save = useMutation({
+    mutationFn: (body: { overrides: Record<string, unknown>; reason: string }) =>
+      api<AdminWorkspaceDetail>(`/admin/workspaces/${ws.id}/overrides`, {
+        method: 'POST',
+        body,
+      }),
+    meta: { silentError: true },
+    onSuccess: (data) => {
+      qc.setQueryData(adminKeys.workspace(ws.id), data);
+      void qc.invalidateQueries({ queryKey: ['admin'] });
+      toast.success(`Limits updated for ${ws.name}`);
+      onClose();
+    },
+    onError: (err) => {
+      setError(errorMessage(err));
+    },
+  });
+
+  const submit = () => {
+    const next: Record<string, unknown> = Object.fromEntries(
+      Object.entries(overrides).filter(([k]) => !LIMIT_FIELDS.some((f) => f.key === k)),
+    );
+    for (const f of LIMIT_FIELDS) {
+      const row = rows[f.key];
+      if (!row || row.mode === 'plan') continue;
+      if (row.mode === 'unlimited') {
+        next[f.key] = null;
+        continue;
+      }
+      const n = Number(row.value);
+      if (row.value.trim() === '' || !Number.isFinite(n) || n < 0) {
+        setError(`Enter a number of 0 or more for ${f.label}.`);
+        return;
+      }
+      next[f.key] = f.fromInput(n);
+    }
+    if (reason.trim().length < 3) {
+      setError('Give a reason (it is kept in the audit log).');
+      return;
+    }
+    setError(null);
+    save.mutate({ overrides: next, reason: reason.trim() });
+  };
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => {
+        if (!o) onClose();
+      }}
+      title={`Custom limits for ${ws.name}`}
+      description="Override the plan for this workspace only. Lowering a limit never deletes anything; it only blocks new items above it."
+      className="max-w-2xl"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button loading={save.isPending} onClick={submit}>
+            Save limits
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        {LIMIT_FIELDS.map((f) => {
+          const row = rows[f.key] ?? { mode: 'plan' as LimitMode, value: '' };
+          const planValue = planEnt[f.key];
+          const planText =
+            planValue === null
+              ? 'Unlimited'
+              : typeof planValue === 'number'
+                ? f.format(planValue)
+                : '—';
+          const set = (patch: Partial<typeof row>) => {
+            setRows((r) => ({ ...r, [f.key]: { ...row, ...patch } }));
+          };
+          return (
+            <div
+              key={f.key}
+              className="grid items-center gap-2 rounded-xl border border-border p-3 sm:grid-cols-[1fr_11rem_9rem]"
+            >
+              <div>
+                <p className="text-sm font-medium">{f.label}</p>
+                <p className="text-xs text-fg-muted">Plan default: {planText}</p>
+              </div>
+              <Select
+                label={`${f.label} limit`}
+                size="sm"
+                value={row.mode}
+                onChange={(v) => {
+                  set({ mode: v as LimitMode });
+                }}
+                options={[
+                  { value: 'plan', label: 'Plan default' },
+                  { value: 'custom', label: 'Custom' },
+                  { value: 'unlimited', label: 'Unlimited' },
+                ]}
+              />
+              {row.mode === 'custom' ? (
+                <div className="relative">
+                  <Input
+                    aria-label={`${f.label} custom limit`}
+                    type="number"
+                    min={0}
+                    step={f.unit ? 0.5 : 1}
+                    className="h-8 pr-10"
+                    value={row.value}
+                    onChange={(e) => {
+                      set({ value: e.target.value });
+                    }}
+                  />
+                  {f.unit ? (
+                    <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-fg-muted">
+                      {f.unit}
+                    </span>
+                  ) : null}
+                </div>
+              ) : (
+                <span className="text-sm text-fg-muted">
+                  {row.mode === 'unlimited' ? 'No limit' : planText}
+                </span>
+              )}
+            </div>
+          );
+        })}
+        <Field label="Reason" hint="Kept in the audit log.">
+          {(p) => (
+            <Textarea
+              {...p}
+              rows={2}
+              placeholder="e.g. Agreed 50 GB for the annual contract"
+              value={reason}
+              onChange={(e) => {
+                setReason(e.target.value);
+              }}
+            />
+          )}
+        </Field>
+        {error ? (
+          <p role="alert" className="rounded-lg bg-danger/10 p-2.5 text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    </Dialog>
   );
 }

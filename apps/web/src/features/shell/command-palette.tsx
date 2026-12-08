@@ -1,12 +1,12 @@
 import { Dialog as D } from 'radix-ui';
-import { CreditCard, FolderKanban, Home, Search, Users } from 'lucide-react';
+import { CreditCard, FolderKanban, Home, LayoutDashboard, Search, Users } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useDebounced } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { useProjects } from '../projects/hooks';
 import { useTasks } from '../tasks/hooks';
-import { useWorkspace } from '../workspaces/hooks';
+import { areaAllowed, useWorkspace } from '../workspaces/hooks';
 
 interface Item {
   id: string;
@@ -46,8 +46,22 @@ export function CommandPalette() {
     const pages: Item[] = [
       { id: 'home', label: 'Home', icon: <Home />, to: base },
       { id: 'projects', label: 'Projects', icon: <FolderKanban />, to: `${base}/projects` },
-      { id: 'members', label: 'Members', icon: <Users />, to: `${base}/members` },
-      { id: 'billing', label: 'Plan & usage', icon: <CreditCard />, to: `${base}/billing` },
+      ...(areaAllowed(ws.permissions, 'dashboard')
+        ? [
+            {
+              id: 'dashboard',
+              label: 'Dashboard',
+              icon: <LayoutDashboard />,
+              to: `${base}/dashboard`,
+            },
+          ]
+        : []),
+      ...(areaAllowed(ws.permissions, 'members')
+        ? [{ id: 'members', label: 'Members', icon: <Users />, to: `${base}/members` }]
+        : []),
+      ...(areaAllowed(ws.permissions, 'billing')
+        ? [{ id: 'billing', label: 'Plan & usage', icon: <CreditCard />, to: `${base}/billing` }]
+        : []),
     ];
     const projectItems: Item[] = (projects.data ?? []).map((p) => ({
       id: `p-${p.id}`,
@@ -69,7 +83,7 @@ export function CommandPalette() {
     const match = (i: Item) =>
       !q || i.label.toLowerCase().includes(q) || i.hint?.toLowerCase().includes(q);
     return [...pages.filter(match), ...projectItems.filter(match), ...taskItems];
-  }, [query, debounced, ws.slug, projects.data, tasks.data]);
+  }, [query, debounced, ws.slug, ws.permissions, projects.data, tasks.data]);
 
   const go = (item: Item | undefined) => {
     if (!item) return;

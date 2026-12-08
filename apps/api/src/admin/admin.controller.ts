@@ -13,14 +13,18 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
   adminAiProviderSchema,
-  adminListQuerySchema,
+  adminAuditQuerySchema,
   adminOverridesSchema,
   adminSetPlanSchema,
   adminSetStatusSchema,
   adminUpdatePlanSchema,
+  adminUsersQuerySchema,
+  adminWorkspacesQuerySchema,
   uuid,
   type AdminAiProviderInput,
-  type AdminListQuery,
+  type AdminAuditQuery,
+  type AdminUsersQuery,
+  type AdminWorkspacesQuery,
 } from '@taskforge/shared';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../auth/auth-user.js';
@@ -50,9 +54,14 @@ export class AdminController {
   @Get('workspaces')
   workspaces(
     @CurrentUser() user: AuthUser,
-    @Query(new ZodPipe(adminListQuerySchema)) q: AdminListQuery,
+    @Query(new ZodPipe(adminWorkspacesQuerySchema)) q: AdminWorkspacesQuery,
   ) {
     return this.admin.workspaces(user, q);
+  }
+
+  @Get('storage')
+  storage(@CurrentUser() user: AuthUser) {
+    return this.admin.storage(user);
   }
 
   @Get('workspaces/:workspaceId')
@@ -90,7 +99,7 @@ export class AdminController {
   @Get('users')
   users(
     @CurrentUser() user: AuthUser,
-    @Query(new ZodPipe(adminListQuerySchema)) q: AdminListQuery,
+    @Query(new ZodPipe(adminUsersQuerySchema)) q: AdminUsersQuery,
   ) {
     return this.admin.users(user, q);
   }
@@ -148,9 +157,8 @@ export class AdminController {
   @Get('audit')
   audit(
     @CurrentUser() user: AuthUser,
-    @Query('limit', new ZodPipe(z.coerce.number().int().min(1).max(500).default(100)))
-    limit: number,
+    @Query(new ZodPipe(adminAuditQuerySchema)) q: AdminAuditQuery,
   ) {
-    return this.admin.audit(user, limit);
+    return this.admin.audit(user, q);
   }
 }

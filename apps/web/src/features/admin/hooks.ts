@@ -30,7 +30,32 @@ export interface AdminWorkspaceRow {
   projects: number;
   tasks: number;
   aiUsed: number;
+  storageBytes: number;
+  /** null = unlimited; undefined when the plan sets no storage limit. */
+  storageLimit?: number | null;
+  hasOverrides: boolean;
   createdAt: string;
+}
+
+export interface Paged<T> {
+  total: number;
+  items: T[];
+  page: number;
+  pageSize: number;
+}
+
+export interface AdminStorageSummary {
+  totalBytes: number;
+  files: number;
+  nearLimit: number;
+  top: {
+    id: string;
+    name: string;
+    slug: string;
+    planCode: string;
+    usedBytes: number;
+    limitBytes?: number | null;
+  }[];
 }
 
 export interface AdminWorkspaceDetail {
@@ -136,10 +161,11 @@ export function useAdminMe(enabled = true) {
 
 export const adminKeys = {
   overview: ['admin', 'overview'] as const,
-  workspaces: (search: string, page: number) => ['admin', 'workspaces', search, page] as const,
+  workspaces: (query: string) => ['admin', 'workspaces', query] as const,
   workspace: (id: string) => ['admin', 'workspace', id] as const,
-  users: (search: string, page: number) => ['admin', 'users', search, page] as const,
+  users: (query: string) => ['admin', 'users', query] as const,
+  storage: ['admin', 'storage'] as const,
   plans: ['admin', 'plans'] as const,
   ai: ['admin', 'ai'] as const,
-  audit: ['admin', 'audit'] as const,
+  audit: (query: string) => ['admin', 'audit', query] as const,
 };

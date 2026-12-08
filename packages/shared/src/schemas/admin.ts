@@ -10,6 +10,65 @@ export const adminListQuerySchema = z.object({
 });
 export type AdminListQuery = z.infer<typeof adminListQuerySchema>;
 
+export const PAGE_SIZES = [10, 25, 50, 100] as const;
+
+/** Paging, sorting and search shared by every server-side admin table. */
+const tableQuery = {
+  search: z.string().trim().max(200).optional(),
+  dir: z.enum(['asc', 'desc']).default('desc'),
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+  pageSize: z.coerce
+    .number()
+    .int()
+    .refine((n) => (PAGE_SIZES as readonly number[]).includes(n), 'Unsupported page size')
+    .default(25),
+};
+
+export const ADMIN_WORKSPACE_SORTS = [
+  'name',
+  'owner',
+  'plan',
+  'status',
+  'members',
+  'projects',
+  'tasks',
+  'ai',
+  'storage',
+  'created',
+] as const;
+export const adminWorkspacesQuerySchema = z.object({
+  ...tableQuery,
+  sort: z.enum(ADMIN_WORKSPACE_SORTS).default('created'),
+  plan: z
+    .string()
+    .regex(/^[a-z][a-z0-9_]{1,30}$/)
+    .optional(),
+  status: z.enum(['active', 'suspended']).optional(),
+});
+export type AdminWorkspacesQuery = z.infer<typeof adminWorkspacesQuerySchema>;
+
+export const ADMIN_USER_SORTS = ['name', 'email', 'workspaces', 'owns', 'joined', 'admin'] as const;
+export const adminUsersQuerySchema = z.object({
+  ...tableQuery,
+  sort: z.enum(ADMIN_USER_SORTS).default('joined'),
+  admin: z.enum(['admin', 'regular']).optional(),
+});
+export type AdminUsersQuery = z.infer<typeof adminUsersQuerySchema>;
+
+export const ADMIN_AUDIT_SORTS = ['when', 'action', 'actor', 'workspace'] as const;
+export const AUDIT_CATEGORIES = ['workspace', 'member', 'admin'] as const;
+export const adminAuditQuerySchema = z.object({
+  ...tableQuery,
+  sort: z.enum(ADMIN_AUDIT_SORTS).default('when'),
+  category: z.enum(AUDIT_CATEGORIES).optional(),
+  days: z.coerce
+    .number()
+    .int()
+    .refine((n) => [1, 7, 30, 90].includes(n), 'Choose 1, 7, 30 or 90 days')
+    .optional(),
+});
+export type AdminAuditQuery = z.infer<typeof adminAuditQuerySchema>;
+
 export const adminSetPlanSchema = z.object({
   planCode: z.string().regex(/^[a-z][a-z0-9_]{1,30}$/),
   periodEnd: isoDateTime.optional(),

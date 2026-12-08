@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { afterSnapshot, diffSnapshots } from '../src/features/admin/admin-ui';
 import { safeNext } from '../src/features/auth/auth-pages';
+import { SYSTEM_ROLE_PERMISSIONS } from '@taskforge/shared';
+import { areaAllowed } from '../src/features/workspaces/hooks';
 import { positionBetween } from '../src/features/tasks/board-view';
 import { ApiError } from '../src/lib/api';
 
@@ -100,5 +102,28 @@ describe('audit change summary', () => {
   it('uses an explicit "after" when present', () => {
     const { after } = afterSnapshot({ before: { a: 1 }, after: { a: 2 } }, { a: 1 });
     expect(diffSnapshots({ a: 1 }, after)).toEqual([{ key: 'a', from: 1, to: 2 }]);
+  });
+});
+
+describe('workspace areas by role', () => {
+  const can = (
+    role: keyof typeof SYSTEM_ROLE_PERMISSIONS,
+    area: 'members' | 'billing' | 'dashboard',
+  ) => areaAllowed(SYSTEM_ROLE_PERMISSIONS[role], area);
+  it('keeps members and guests out of member management and billing', () => {
+    for (const role of ['member', 'guest', 'project_manager'] as const) {
+      expect(can(role, 'members')).toBe(false);
+      expect(can(role, 'billing')).toBe(false);
+    }
+  });
+  it('lets owners and admins manage members and see plan usage', () => {
+    for (const role of ['owner', 'admin'] as const) {
+      expect(can(role, 'members')).toBe(true);
+      expect(can(role, 'billing')).toBe(true);
+    }
+  });
+  it('shows the dashboard to members but not guests', () => {
+    expect(can('member', 'dashboard')).toBe(true);
+    expect(can('guest', 'dashboard')).toBe(false);
   });
 });

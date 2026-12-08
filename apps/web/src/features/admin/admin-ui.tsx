@@ -12,7 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { planName } from '@/lib/plans';
+import { formatBytes, planName } from '@/lib/plans';
 import { cn } from '@/lib/utils';
 
 /** Title row for every admin page: gradient icon, title, subtitle and actions. */
@@ -305,6 +305,71 @@ export function AuditDetails({ metadata }: { metadata: Record<string, unknown> }
             {JSON.stringify(metadata, null, 2)}
           </pre>
         </details>
+      ) : null}
+    </div>
+  );
+}
+
+export function CountChip({ icon: Icon, value }: { icon: LucideIcon; value: number }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
+        value > 0
+          ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-100'
+          : 'text-fg-muted',
+      )}
+    >
+      <Icon className="size-3.5 opacity-70" aria-hidden />
+      {value.toLocaleString()}
+    </span>
+  );
+}
+
+/** Storage used against a limit (null = unlimited, undefined = not set by the plan). */
+export function StorageMeter({
+  used,
+  limit,
+  compact,
+}: {
+  used: number;
+  limit: number | null | undefined;
+  compact?: boolean;
+}) {
+  const max = typeof limit === 'number' ? limit : null;
+  const pct = max && max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+  const tone =
+    pct >= 100
+      ? 'bg-danger'
+      : pct >= 80
+        ? 'bg-warning'
+        : 'bg-gradient-to-r from-brand-500 to-accent-500';
+  return (
+    <div className={cn('w-full', compact && 'max-w-44')}>
+      <div className="flex items-baseline justify-between gap-2 text-xs">
+        <span className="font-semibold text-fg tabular-nums">{formatBytes(used)}</span>
+        <span className="text-fg-muted">
+          {max === null
+            ? limit === null
+              ? 'Unlimited'
+              : 'No limit set'
+            : `of ${formatBytes(max)}`}
+        </span>
+      </div>
+      {max !== null ? (
+        <div
+          className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-muted"
+          role="progressbar"
+          aria-label="Storage used"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={pct}
+        >
+          <div
+            className={cn('h-full rounded-full transition-all', tone)}
+            style={{ width: `${String(Math.max(pct, used > 0 ? 2 : 0))}%` }}
+          />
+        </div>
       ) : null}
     </div>
   );

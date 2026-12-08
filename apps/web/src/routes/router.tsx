@@ -2,6 +2,7 @@ import { createBrowserRouter, Outlet } from 'react-router';
 import { PageLoader } from '@/components/ui/spinner';
 import { useAuth } from '@/features/auth/auth-context';
 import { UpgradeDialog } from '@/features/billing/upgrade-dialog';
+import { AreaGuard } from '@/features/workspaces/area-guard';
 import { LandingPage } from '@/features/landing/landing-page';
 import {
   AuthCallbackPage,
@@ -78,7 +79,7 @@ export const router = createBrowserRouter([
               {
                 path: 'workspaces',
                 lazy: () =>
-                  import('@/features/admin/admin-pages').then((m) => ({
+                  import('@/features/admin/admin-tables').then((m) => ({
                     Component: m.AdminWorkspacesPage,
                   })),
               },
@@ -92,14 +93,21 @@ export const router = createBrowserRouter([
               {
                 path: 'users',
                 lazy: () =>
-                  import('@/features/admin/admin-pages').then((m) => ({
+                  import('@/features/admin/admin-tables').then((m) => ({
                     Component: m.AdminUsersPage,
+                  })),
+              },
+              {
+                path: 'storage',
+                lazy: () =>
+                  import('@/features/admin/admin-tables').then((m) => ({
+                    Component: m.AdminStoragePage,
                   })),
               },
               {
                 path: 'audit',
                 lazy: () =>
-                  import('@/features/admin/admin-pages').then((m) => ({
+                  import('@/features/admin/admin-tables').then((m) => ({
                     Component: m.AdminAuditPage,
                   })),
               },
@@ -126,11 +134,16 @@ export const router = createBrowserRouter([
               { index: true, element: <HomePage /> },
               { path: 'projects', element: <ProjectsPage /> },
               {
-                path: 'dashboard',
-                lazy: () =>
-                  import('@/features/dashboard/dashboard-page').then((m) => ({
-                    Component: m.DashboardPage,
-                  })),
+                element: <AreaGuard area="dashboard" />,
+                children: [
+                  {
+                    path: 'dashboard',
+                    lazy: () =>
+                      import('@/features/dashboard/dashboard-page').then((m) => ({
+                        Component: m.DashboardPage,
+                      })),
+                  },
+                ],
               },
               {
                 path: 'projects/:projectId',
@@ -147,18 +160,28 @@ export const router = createBrowserRouter([
                   })),
               },
               {
-                path: 'members',
-                lazy: () =>
-                  import('@/features/members/members-page').then((m) => ({
-                    Component: m.MembersPage,
-                  })),
+                element: <AreaGuard area="members" />,
+                children: [
+                  {
+                    path: 'members',
+                    lazy: () =>
+                      import('@/features/members/members-page').then((m) => ({
+                        Component: m.MembersPage,
+                      })),
+                  },
+                ],
               },
               {
-                path: 'billing',
-                lazy: () =>
-                  import('@/features/billing/billing-page').then((m) => ({
-                    Component: m.BillingPage,
-                  })),
+                element: <AreaGuard area="billing" />,
+                children: [
+                  {
+                    path: 'billing',
+                    lazy: () =>
+                      import('@/features/billing/billing-page').then((m) => ({
+                        Component: m.BillingPage,
+                      })),
+                  },
+                ],
               },
               { path: '*', element: <NotFoundPage /> },
             ],

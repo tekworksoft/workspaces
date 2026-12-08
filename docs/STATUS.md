@@ -99,7 +99,10 @@ CSV export download, and the dashboard in light and dark mode.
 - ✅ Scrum: backlog & sprints view, sprint picker on the board, sprint field on tasks, sprint progress and goals
 - ✅ Files tab on tasks: drag-and-drop upload, download, remove
 - ✅ Dashboard with charts and table views; CSV import dialog and export buttons
-- ✅ Super Admin area (`/admin`): overview charts, workspaces, users, plans & limits, AI providers, audit log
+- ✅ Super Admin area (`/admin`): collapsible sidebar, overview charts, workspaces, users, storage, plans & limits, AI providers, audit log
+- ✅ Super Admin tables page, sort and filter on the server, with the table state in the URL
+- ✅ Storage management: usage and limit per workspace, largest workspaces, custom per-workspace limits with an audited reason, storage meter on Plan & usage
+- ✅ Menus by role: Members, Plan & usage, Import and Board settings appear only for roles that can use them; hidden pages are guarded
 - ✅ Task detail: inline title, status, priority, type, assignees, dates, estimate, story points, labels
 - ✅ Rich-text editor: headings, marks, links, lists, task lists, quotes, code blocks with highlighting, tables, images by URL, alignment, undo/redo, word count
 - ✅ Description autosave with conflict handling and version history with restore

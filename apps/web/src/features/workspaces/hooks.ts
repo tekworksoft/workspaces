@@ -65,3 +65,21 @@ export function useWorkflow(workspaceId: string) {
     queryFn: () => api<WorkflowConfig>(`/workspaces/${workspaceId}/workflow`),
   });
 }
+
+export type WorkspaceArea = 'members' | 'billing' | 'dashboard';
+
+/** Which workspace pages a set of permissions opens. Members still read the member list for pickers. */
+export function areaAllowed(permissions: Iterable<Permission>, area: WorkspaceArea): boolean {
+  const list = [...permissions];
+  const has = (p: Permission) => hasPermission(list, p);
+  if (area === 'members')
+    return has('members.invite') || has('members.role.assign') || has('members.remove');
+  if (area === 'billing')
+    return has('workspace.billing.manage') || has('workspace.settings.manage');
+  return has('reports.view');
+}
+
+/** UI hint only, like useCan. */
+export function useArea(area: WorkspaceArea): boolean {
+  return areaAllowed(useWorkspace().permissions, area);
+}
