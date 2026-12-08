@@ -81,6 +81,16 @@ export class AiRouterService {
     return configs;
   }
 
+  /** Drops cached configuration so admin changes apply immediately. */
+  invalidate(): void {
+    this.cache = null;
+  }
+
+  /** Enabled providers that have what they need to run (a key, or a local Ollama). */
+  async usable(): Promise<ProviderConfig[]> {
+    return (await this.configs()).filter((c) => c.apiKey || c.provider === 'ollama');
+  }
+
   /** The first usable configuration; its limits size the prompt. */
   async primary(): Promise<ProviderConfig> {
     const usable = (await this.configs()).filter((c) => c.apiKey || c.provider === 'ollama');

@@ -54,6 +54,62 @@ export const router = createBrowserRouter([
           { path: '/new', element: <CreateWorkspacePage /> },
           { path: '/invite/:token', element: <AcceptInvitationPage /> },
           {
+            path: '/admin',
+            lazy: () =>
+              import('@/features/admin/admin-layout').then((m) => ({ Component: m.AdminLayout })),
+            children: [
+              {
+                index: true,
+                lazy: () =>
+                  import('@/features/admin/admin-pages').then((m) => ({
+                    Component: m.AdminOverviewPage,
+                  })),
+              },
+              {
+                path: 'workspaces',
+                lazy: () =>
+                  import('@/features/admin/admin-pages').then((m) => ({
+                    Component: m.AdminWorkspacesPage,
+                  })),
+              },
+              {
+                path: 'workspaces/:workspaceId',
+                lazy: () =>
+                  import('@/features/admin/admin-pages').then((m) => ({
+                    Component: m.AdminWorkspacePage,
+                  })),
+              },
+              {
+                path: 'users',
+                lazy: () =>
+                  import('@/features/admin/admin-pages').then((m) => ({
+                    Component: m.AdminUsersPage,
+                  })),
+              },
+              {
+                path: 'audit',
+                lazy: () =>
+                  import('@/features/admin/admin-pages').then((m) => ({
+                    Component: m.AdminAuditPage,
+                  })),
+              },
+              {
+                path: 'plans',
+                lazy: () =>
+                  import('@/features/admin/admin-config-pages').then((m) => ({
+                    Component: m.AdminPlansPage,
+                  })),
+              },
+              {
+                path: 'ai',
+                lazy: () =>
+                  import('@/features/admin/admin-config-pages').then((m) => ({
+                    Component: m.AdminAiPage,
+                  })),
+              },
+            ],
+          },
+          {
             path: '/w/:slug',
             element: <WorkspaceLayout />,
             children: [

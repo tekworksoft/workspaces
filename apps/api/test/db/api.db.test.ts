@@ -347,4 +347,46 @@ describe('HTTP API', () => {
     ).toBe(404);
     expect((await teammate.call('GET', `/tasks/${task.id}/ai/conversations`)).body).toEqual([]);
   });
+
+  it('explains AI availability and keeps the Super Admin API to platform admins', async () => {
+    const owner = await user();
+    const created = await owner.call(
+      'POST',
+      '/workspaces',
+      workspaceBody(`ai-${randomUUID().slice(0, 6)}`),
+    );
+    const ws = created.body.id as string;
+    const status = await owner.call('GET', `/workspaces/${ws}/ai/status`);
+    expect(status.status).toBe(200);
+    expect(status.body).toMatchObject({ usage: { limit: 25 } });
+    expect(typeof status.body.available).toBe('boolean');
+    expect(Array.isArray(status.body.reasons)).toBe(true);
+    const outsider = await user();
+    expect((await outsider.call('GET', `/workspaces/${ws}/ai/status`)).status).toBe(404);
+
+    expect((await owner.call('GET', '/admin/me')).body).toEqual({ role: null });
+    const refused = await owner.call('GET', '/admin/overview');
+    expect(refused.status).toBe(403);
+    expect(refused.body).toMatchObject({ code: 'PLATFORM_ADMIN_REQUIRED' });
+
+    const admin = await user();
+    await pool.query('insert into platform_admins (user_id) values ($1)', [admin.id]);
+    expect((await admin.call('GET', '/admin/me')).body).toEqual({ role: 'admin' });
+    const list = await admin.call('GET', `/admin/workspaces?search=${created.body.slug as string}`);
+    expect(list.status).toBe(200);
+    expect(list.body.items[0]).toMatchObject({ id: ws, planCode: 'free', members: 1 });
+    const upgraded = await admin.call('POST', `/admin/workspaces/${ws}/plan`, {
+      planCode: 'professional',
+      reason: 'Invoice 1042 paid',
+    });
+    expect(upgraded.status).toBe(201);
+    expect(upgraded.body.subscription.planCode).toBe('professional');
+    const providers = await admin.call('GET', '/admin/ai-providers');
+    expect(providers.status).toBe(200);
+    for (const p of providers.body as Record<string, unknown>[]) {
+      expect(typeof p.keyPresent).toBe('boolean');
+      // Keys are never returned, only the name of the variable that holds them.
+      expect(JSON.stringify(p)).not.toMatch(/sk-|xkeysib/);
+    }
+  });
 });

@@ -8,6 +8,7 @@ import {
   Menu as MenuIcon,
   Monitor,
   Moon,
+  Shield,
   Sun,
   Users,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import { planName } from '@/lib/plans';
 import { supabase } from '@/lib/supabase';
 import { useUi, type ThemePreference } from '@/lib/theme';
 import { cn } from '@/lib/utils';
+import { useAdminMe } from '../admin/hooks';
 import { displayNameOf, useAuth } from '../auth/auth-context';
 import { useProjects } from '../projects/hooks';
 import { ProjectIcon } from '../projects/project-icon';
@@ -54,6 +56,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
   const projects = useProjects(ws.id);
   const theme = useUi((s) => s.theme);
   const setTheme = useUi((s) => s.setTheme);
+  const isAdmin = useAdminMe().data?.role === 'admin';
   const base = `/w/${ws.slug}`;
   return (
     <nav aria-label="Workspace" className="flex h-full flex-col gap-4 p-3">
@@ -148,6 +151,18 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
             <Icon aria-hidden /> {label}
           </MenuItem>
         ))}
+        {isAdmin ? (
+          <>
+            <MenuSeparator />
+            <MenuItem
+              onSelect={() => {
+                void navigate('/admin');
+              }}
+            >
+              <Shield aria-hidden /> Super Admin
+            </MenuItem>
+          </>
+        ) : null}
         <MenuSeparator />
         <MenuItem onSelect={() => void supabase.auth.signOut()}>
           <LogOut aria-hidden /> Sign out

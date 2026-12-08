@@ -11,3 +11,4 @@ export * from './schemas/workspace.js';
 export * from './schemas/task.js';
 export * from './schemas/ai.js';
 export * from './markdown.js';
+export * from './schemas/admin.js';
