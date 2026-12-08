@@ -36,15 +36,21 @@ Decisions made where the requirements left room, with the reason for each.
    easier to validate than HTML, and one sanitizer in `packages/shared` runs on
    the server before storage and in the browser before rendering.
 
-10. **Fixed-height windowing instead of TanStack Virtual for the list view.**
-    The React Compiler lint rule (`react-hooks/incompatible-library`) flags
-    `useVirtualizer` because its return value cannot be memoized safely. Rather
-    than suppress the warning, the list uses a small windowing hook
-    (`lib/windowing.ts`) — rows have a fixed height, so it is exact.
+10. **Tables use TanStack Table 8.x.** The task list view, members, and the
+    Super Admin workspaces, users and audit pages share one `DataTable`
+    component (`components/data-table.tsx`) with sorting, filtering, column
+    visibility and paging. It is pinned to 8.21.3 because 9.x changed the API
+    (`useTable` and feature registration) and is still settling. Paging replaces
+    the earlier fixed-height windowing hook, which was removed.
 
-11. **No lint rule is disabled anywhere.** Where a rule fired on valid code, the
-    code was restructured (for example `app-options.ts` for Nest options, and a
-    ref in the editor so effect dependencies are complete).
+11. **One lint rule is off, with the owner's approval.** The React Compiler rule
+    `react-hooks/incompatible-library` flags `useReactTable`, because its return
+    value cannot be memoized by the compiler. This app does not use the React
+    Compiler, so the warning does not apply; the project owner approved turning
+    off that single rule so the tables can use TanStack Table. Everywhere else,
+    where a rule fired on valid code, the code was restructured instead (for
+    example `app-options.ts` for Nest options, and a ref in the editor so effect
+    dependencies are complete). No other rule is disabled.
 
 12. **Board ordering uses fractional positions.** Moving a card writes one row
     (`position` halfway between neighbours) and is version-checked.

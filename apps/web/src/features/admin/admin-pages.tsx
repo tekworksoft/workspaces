@@ -14,12 +14,13 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { BarList, ChartCard, StatTile, TrendChart } from '@/components/charts';
+import { DataTable } from '@/components/data-table';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
 import { todayIso } from '@/lib/dates';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, NativeSelect, Textarea } from '@/components/ui/input';
-import { Badge, Card, ErrorState } from '@/components/ui/misc';
+import { Avatar, Badge, Card, ErrorState } from '@/components/ui/misc';
 import { PageLoader } from '@/components/ui/spinner';
 import { api, errorMessage } from '@/lib/api';
 import { useDebounced } from '@/lib/hooks';
@@ -36,7 +37,8 @@ import {
   type AdminWorkspaceRow,
 } from './hooks';
 
-const PAGE = 25;
+/** Admin lists load this many matching rows; the table sorts and pages them. */
+const PAGE = 200;
 
 function PageHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
@@ -139,153 +141,165 @@ export function AdminOverviewPage() {
   );
 }
 
-export function AdminWorkspacesPage() {
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(0);
-  const term = useDebounced(search.trim(), 300);
-  const q = useQuery({
-    queryKey: adminKeys.workspaces(term, page),
-    placeholderData: (prev) => prev,
-    queryFn: () =>
-      api<{ total: number; items: AdminWorkspaceRow[] }>(
-        `/admin/workspaces?${new URLSearchParams({ search: term, limit: String(PAGE), offset: String(page * PAGE) }).toString()}`,
-      ),
-  });
+/** Server-side search box used by the admin lists (they span every workspace). */
+function ServerSearch({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+}) {
   return (
-    <div className="mx-auto max-w-6xl p-6">
-      <PageHeader
-        title="Workspaces"
-        subtitle="Every workspace on the platform. Open one to change its plan or suspend it."
+    <div className="relative w-full max-w-sm">
+      <Search
+        className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-fg-muted"
+        aria-hidden
       />
-      <div className="relative mb-4 max-w-sm">
-        <Search
-          className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-fg-muted"
-          aria-hidden
-        />
-        <label htmlFor="ws-search" className="sr-only">
-          Search workspaces
-        </label>
-        <Input
-          id="ws-search"
-          className="pl-8"
-          placeholder="Search by name, URL or owner email"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(0);
-          }}
-        />
-      </div>
-      {q.error ? <ErrorState error={errorMessage(q.error)} /> : null}
-      {q.data ? (
-        <>
-          <Card className="overflow-x-auto p-0">
-            <table className="w-full min-w-[820px] text-sm">
-              <caption className="sr-only">Workspaces</caption>
-              <thead className="border-b border-border text-left text-xs text-fg-muted">
-                <tr>
-                  <th className="px-4 py-2 font-medium">Workspace</th>
-                  <th className="px-4 py-2 font-medium">Owner</th>
-                  <th className="px-4 py-2 font-medium">Plan</th>
-                  <th className="px-4 py-2 text-right font-medium">Members</th>
-                  <th className="px-4 py-2 text-right font-medium">Projects</th>
-                  <th className="px-4 py-2 text-right font-medium">Tasks</th>
-                  <th className="px-4 py-2 text-right font-medium">AI this month</th>
-                  <th className="px-4 py-2 font-medium">Created</th>
-                </tr>
-              </thead>
-              <tbody>
-                {q.data.items.map((w) => (
-                  <tr
-                    key={w.id}
-                    className="border-b border-border last:border-0 hover:bg-surface-muted/60"
-                  >
-                    <td className="px-4 py-2.5">
-                      <Link
-                        to={`/admin/workspaces/${w.id}`}
-                        className="font-medium hover:underline"
-                      >
-                        {w.name}
-                      </Link>
-                      <div className="text-xs text-fg-muted">/{w.slug}</div>
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <div>{w.ownerName}</div>
-                      <div className="text-xs text-fg-muted">{w.ownerEmail}</div>
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <Badge>{planName(w.planCode)}</Badge>
-                      {w.status === 'suspended' ? (
-                        <Badge className="ml-1 border-danger/40 text-danger">Suspended</Badge>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">
-                      {w.members}
-                      {w.pendingInvitations ? (
-                        <span className="text-xs text-fg-muted"> +{w.pendingInvitations}</span>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{w.projects}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{w.tasks}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{w.aiUsed}</td>
-                    <td className="px-4 py-2.5 text-fg-muted">{formatDate(w.createdAt)}</td>
-                  </tr>
-                ))}
-                {q.data.items.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-fg-muted">
-                      No workspaces match.
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </Card>
-          <Pager page={page} total={q.data.total} onPage={setPage} />
-        </>
-      ) : (
-        <PageLoader />
-      )}
+      <Input
+        aria-label={placeholder}
+        className="pl-8"
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+        }}
+      />
     </div>
   );
 }
 
-function Pager({
-  page,
-  total,
-  onPage,
-}: {
-  page: number;
-  total: number;
-  onPage: (p: number) => void;
-}) {
-  const pages = Math.max(1, Math.ceil(total / PAGE));
+function TotalNote({ shown, total }: { shown: number; total: number }) {
+  if (total <= shown) return null;
   return (
-    <div className="mt-3 flex items-center justify-between text-sm text-fg-muted">
-      <span>{total.toLocaleString()} total</span>
-      <span className="flex items-center gap-2">
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={page === 0}
-          onClick={() => {
-            onPage(page - 1);
-          }}
-        >
-          Previous
-        </Button>
-        Page {page + 1} of {pages}
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={page + 1 >= pages}
-          onClick={() => {
-            onPage(page + 1);
-          }}
-        >
-          Next
-        </Button>
-      </span>
+    <span className="text-xs text-fg-muted">
+      Showing the newest {shown} of {total.toLocaleString()}. Search to narrow down.
+    </span>
+  );
+}
+
+export function AdminWorkspacesPage() {
+  const [search, setSearch] = useState('');
+  const term = useDebounced(search.trim(), 300);
+  const q = useQuery({
+    queryKey: adminKeys.workspaces(term, 0),
+    placeholderData: (prev) => prev,
+    queryFn: () =>
+      api<{ total: number; items: AdminWorkspaceRow[] }>(
+        `/admin/workspaces?${new URLSearchParams({ search: term, limit: String(PAGE), offset: '0' }).toString()}`,
+      ),
+  });
+  return (
+    <div className="mx-auto max-w-7xl p-6">
+      <PageHeader
+        title="Workspaces"
+        subtitle="Every workspace on the platform. Open one to change its plan or suspend it."
+      />
+      {q.error ? <ErrorState error={errorMessage(q.error)} /> : null}
+      {q.data ? (
+        <DataTable
+          caption="Workspaces"
+          data={q.data.items}
+          getRowId={(w) => w.id}
+          searchable={false}
+          toolbar={
+            <>
+              <ServerSearch
+                value={search}
+                onChange={setSearch}
+                placeholder="Search by name, URL or owner email"
+              />
+              <TotalNote shown={q.data.items.length} total={q.data.total} />
+            </>
+          }
+          initialSorting={[{ id: 'created', desc: true }]}
+          initialHidden={{ pending: false }}
+          empty="No workspaces match."
+          columns={[
+            {
+              id: 'name',
+              header: 'Workspace',
+              accessorKey: 'name',
+              enableHiding: false,
+              meta: { label: 'Workspace' },
+              cell: ({ row }) => (
+                <Link to={`/admin/workspaces/${row.original.id}`} className="group block">
+                  <span className="font-medium group-hover:text-brand-700 group-hover:underline">
+                    {row.original.name}
+                  </span>
+                  <span className="block text-xs text-fg-muted">/{row.original.slug}</span>
+                </Link>
+              ),
+            },
+            {
+              id: 'owner',
+              header: 'Owner',
+              accessorFn: (w) => `${w.ownerName} ${w.ownerEmail}`,
+              meta: { label: 'Owner' },
+              cell: ({ row }) => (
+                <span>
+                  <span className="block">{row.original.ownerName}</span>
+                  <span className="block text-xs text-fg-muted">{row.original.ownerEmail}</span>
+                </span>
+              ),
+            },
+            {
+              id: 'plan',
+              header: 'Plan',
+              accessorKey: 'planCode',
+              meta: { label: 'Plan' },
+              cell: ({ row }) => (
+                <span className="flex flex-wrap gap-1">
+                  <Badge>{planName(row.original.planCode)}</Badge>
+                  {row.original.status === 'suspended' ? (
+                    <Badge className="border-danger/40 text-danger">Suspended</Badge>
+                  ) : null}
+                </span>
+              ),
+            },
+            {
+              id: 'members',
+              header: 'Members',
+              accessorKey: 'members',
+              meta: { label: 'Members', align: 'right' },
+            },
+            {
+              id: 'pending',
+              header: 'Pending invites',
+              accessorKey: 'pendingInvitations',
+              meta: { label: 'Pending invitations', align: 'right' },
+            },
+            {
+              id: 'projects',
+              header: 'Projects',
+              accessorKey: 'projects',
+              meta: { label: 'Projects', align: 'right' },
+            },
+            {
+              id: 'tasks',
+              header: 'Tasks',
+              accessorKey: 'tasks',
+              meta: { label: 'Tasks', align: 'right' },
+            },
+            {
+              id: 'ai',
+              header: 'AI this month',
+              accessorKey: 'aiUsed',
+              meta: { label: 'AI requests this month', align: 'right' },
+            },
+            {
+              id: 'created',
+              header: 'Created',
+              accessorKey: 'createdAt',
+              meta: { label: 'Created', className: 'whitespace-nowrap text-fg-muted' },
+              cell: ({ row }) => formatDate(row.original.createdAt),
+            },
+          ]}
+        />
+      ) : (
+        <PageLoader />
+      )}
     </div>
   );
 }
@@ -642,14 +656,13 @@ export function AdminUsersPage() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
-  const [page, setPage] = useState(0);
   const term = useDebounced(search.trim(), 300);
   const q = useQuery({
-    queryKey: adminKeys.users(term, page),
+    queryKey: adminKeys.users(term, 0),
     placeholderData: (prev) => prev,
     queryFn: () =>
       api<{ total: number; items: AdminUserRow[] }>(
-        `/admin/users?${new URLSearchParams({ search: term, limit: String(PAGE), offset: String(page * PAGE) }).toString()}`,
+        `/admin/users?${new URLSearchParams({ search: term, limit: String(PAGE), offset: '0' }).toString()}`,
       ),
   });
   const toggle = useMutation({
@@ -664,100 +677,115 @@ export function AdminUsersPage() {
     },
   });
   return (
-    <div className="mx-auto max-w-5xl p-6">
+    <div className="mx-auto max-w-6xl p-6">
       <PageHeader
         title="Users"
         subtitle="Everyone with an account. Super Admins can see and manage every workspace."
       />
-      <div className="relative mb-4 max-w-sm">
-        <Search
-          className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-fg-muted"
-          aria-hidden
-        />
-        <label htmlFor="user-search" className="sr-only">
-          Search users
-        </label>
-        <Input
-          id="user-search"
-          className="pl-8"
-          placeholder="Search by name or email"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(0);
-          }}
-        />
-      </div>
       {q.error ? <ErrorState error={errorMessage(q.error)} /> : null}
       {q.data ? (
-        <>
-          <Card className="overflow-x-auto p-0">
-            <table className="w-full min-w-[640px] text-sm">
-              <caption className="sr-only">Users</caption>
-              <thead className="border-b border-border text-left text-xs text-fg-muted">
-                <tr>
-                  <th className="px-4 py-2 font-medium">User</th>
-                  <th className="px-4 py-2 text-right font-medium">Workspaces</th>
-                  <th className="px-4 py-2 text-right font-medium">Owns</th>
-                  <th className="px-4 py-2 font-medium">Joined</th>
-                  <th className="px-4 py-2 font-medium">Super Admin</th>
-                </tr>
-              </thead>
-              <tbody>
-                {q.data.items.map((u) => (
-                  <tr key={u.id} className="border-b border-border last:border-0">
-                    <td className="px-4 py-2.5">
-                      <div className="font-medium">{u.displayName}</div>
-                      <div className="text-xs text-fg-muted">{u.email}</div>
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{u.workspaces}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{u.ownedWorkspaces}</td>
-                    <td className="px-4 py-2.5 text-fg-muted">{formatDate(u.createdAt)}</td>
-                    <td className="px-4 py-2.5">
-                      {u.isPlatformAdmin ? (
-                        <span className="inline-flex items-center gap-2">
-                          <Badge>
-                            <ShieldCheck className="size-3" aria-hidden /> Admin
-                          </Badge>
-                          {u.id !== user?.id ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                if (window.confirm(`Remove Super Admin access from ${u.email}?`))
-                                  toggle.mutate({ id: u.id, admin: false });
-                              }}
-                            >
-                              Remove
-                            </Button>
-                          ) : (
-                            <span className="text-xs text-fg-muted">(you)</span>
-                          )}
-                        </span>
-                      ) : (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                `Give ${u.email} full Super Admin access to every workspace?`,
-                              )
-                            )
-                              toggle.mutate({ id: u.id, admin: true });
-                          }}
-                        >
-                          Make admin
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
-          <Pager page={page} total={q.data.total} onPage={setPage} />
-        </>
+        <DataTable
+          caption="Users"
+          data={q.data.items}
+          getRowId={(u) => u.id}
+          searchable={false}
+          toolbar={
+            <>
+              <ServerSearch
+                value={search}
+                onChange={setSearch}
+                placeholder="Search by name or email"
+              />
+              <TotalNote shown={q.data.items.length} total={q.data.total} />
+            </>
+          }
+          initialSorting={[{ id: 'joined', desc: true }]}
+          columns={[
+            {
+              id: 'user',
+              header: 'User',
+              accessorFn: (u) => `${u.displayName} ${u.email}`,
+              enableHiding: false,
+              meta: { label: 'User' },
+              cell: ({ row }) => (
+                <span className="flex items-center gap-3">
+                  <Avatar name={row.original.displayName} size={32} />
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{row.original.displayName}</span>
+                    <span className="block truncate text-xs text-fg-muted">
+                      {row.original.email}
+                    </span>
+                  </span>
+                </span>
+              ),
+            },
+            {
+              id: 'workspaces',
+              header: 'Workspaces',
+              accessorKey: 'workspaces',
+              meta: { label: 'Workspaces', align: 'right' },
+            },
+            {
+              id: 'owns',
+              header: 'Owns',
+              accessorKey: 'ownedWorkspaces',
+              meta: { label: 'Owned workspaces', align: 'right' },
+            },
+            {
+              id: 'joined',
+              header: 'Joined',
+              accessorKey: 'createdAt',
+              meta: { label: 'Joined', className: 'whitespace-nowrap text-fg-muted' },
+              cell: ({ row }) => formatDate(row.original.createdAt),
+            },
+            {
+              id: 'admin',
+              header: 'Super Admin',
+              accessorFn: (u) => (u.isPlatformAdmin ? 1 : 0),
+              sortDescFirst: true,
+              meta: { label: 'Super Admin' },
+              cell: ({ row }) => {
+                const u = row.original;
+                return u.isPlatformAdmin ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Badge className="border-brand-300 text-brand-700 dark:text-brand-100">
+                      <ShieldCheck className="size-3" aria-hidden /> Admin
+                    </Badge>
+                    {u.id !== user?.id ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          if (window.confirm(`Remove Super Admin access from ${u.email}?`))
+                            toggle.mutate({ id: u.id, admin: false });
+                        }}
+                      >
+                        Remove
+                      </Button>
+                    ) : (
+                      <span className="text-xs text-fg-muted">(you)</span>
+                    )}
+                  </span>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Give ${u.email} full Super Admin access to every workspace?`,
+                        )
+                      )
+                        toggle.mutate({ id: u.id, admin: true });
+                    }}
+                  >
+                    Make admin
+                  </Button>
+                );
+              },
+            },
+          ]}
+        />
       ) : (
         <PageLoader />
       )}
@@ -768,7 +796,7 @@ export function AdminUsersPage() {
 export function AdminAuditPage() {
   const q = useQuery({
     queryKey: adminKeys.audit,
-    queryFn: () => api<AdminAuditEntry[]>('/admin/audit?limit=200'),
+    queryFn: () => api<AdminAuditEntry[]>('/admin/audit?limit=500'),
   });
   if (q.isPending) return <PageLoader />;
   if (q.error)
@@ -778,52 +806,67 @@ export function AdminAuditPage() {
       </div>
     );
   return (
-    <div className="mx-auto max-w-5xl p-6">
+    <div className="mx-auto max-w-6xl p-6">
       <PageHeader
         title="Audit log"
         subtitle="Security-relevant events, newest first. Entries are hash-chained and cannot be edited."
       />
-      <Card className="overflow-x-auto p-0">
-        <table className="w-full min-w-[720px] text-sm">
-          <caption className="sr-only">Audit log</caption>
-          <thead className="border-b border-border text-left text-xs text-fg-muted">
-            <tr>
-              <th className="px-4 py-2 font-medium">When</th>
-              <th className="px-4 py-2 font-medium">Action</th>
-              <th className="px-4 py-2 font-medium">Who</th>
-              <th className="px-4 py-2 font-medium">Workspace</th>
-              <th className="px-4 py-2 font-medium">Details</th>
-            </tr>
-          </thead>
-          <tbody>
-            {q.data.map((a) => (
-              <tr key={a.id} className="border-b border-border align-top last:border-0">
-                <td
-                  className="px-4 py-2 whitespace-nowrap text-fg-muted"
-                  title={new Date(a.createdAt).toLocaleString()}
-                >
-                  {timeAgo(a.createdAt)}
-                </td>
-                <td className="px-4 py-2 font-mono text-xs">{a.action}</td>
-                <td className="px-4 py-2">{a.actor ?? 'system'}</td>
-                <td className="px-4 py-2">{a.workspace ?? '—'}</td>
-                <td className="max-w-xs px-4 py-2 text-xs break-words text-fg-muted">
-                  {typeof a.metadata.reason === 'string'
-                    ? a.metadata.reason
-                    : JSON.stringify(a.metadata).slice(0, 160)}
-                </td>
-              </tr>
-            ))}
-            {q.data.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-fg-muted">
-                  No events yet
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </Card>
+      <DataTable
+        caption="Audit log"
+        data={q.data}
+        getRowId={(a) => String(a.id)}
+        searchPlaceholder="Filter events, people or workspaces…"
+        initialSorting={[{ id: 'when', desc: true }]}
+        pageSize={50}
+        empty="No events yet."
+        columns={[
+          {
+            id: 'when',
+            header: 'When',
+            accessorKey: 'createdAt',
+            meta: { label: 'When', className: 'whitespace-nowrap text-fg-muted' },
+            cell: ({ row }) => (
+              <span title={new Date(row.original.createdAt).toLocaleString()}>
+                {timeAgo(row.original.createdAt)}
+              </span>
+            ),
+          },
+          {
+            id: 'action',
+            header: 'Action',
+            accessorKey: 'action',
+            meta: { label: 'Action' },
+            cell: ({ row }) => (
+              <code className="rounded bg-surface-muted px-1.5 py-0.5 text-xs">
+                {row.original.action}
+              </code>
+            ),
+          },
+          {
+            id: 'actor',
+            header: 'Who',
+            accessorFn: (a) => a.actor ?? 'system',
+            meta: { label: 'Who' },
+          },
+          {
+            id: 'workspace',
+            header: 'Workspace',
+            accessorFn: (a) => a.workspace ?? '—',
+            meta: { label: 'Workspace' },
+          },
+          {
+            id: 'details',
+            header: 'Details',
+            enableSorting: false,
+            accessorFn: (a) =>
+              typeof a.metadata.reason === 'string'
+                ? a.metadata.reason
+                : JSON.stringify(a.metadata),
+            meta: { label: 'Details', className: 'max-w-xs text-xs break-words text-fg-muted' },
+            cell: ({ getValue }) => String(getValue()).slice(0, 160),
+          },
+        ]}
+      />
     </div>
   );
 }

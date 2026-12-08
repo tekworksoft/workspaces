@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MoreHorizontal, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { DataTable } from '@/components/data-table';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/menu';
@@ -111,93 +112,118 @@ export function MembersPage() {
       <Card>
         <SeatMeter workspaceId={ws.id} />
       </Card>
-      <Card className="p-0">
-        <table className="w-full text-sm">
-          <caption className="sr-only">Workspace members</caption>
-          <thead className="border-b border-border text-left text-xs text-fg-muted">
-            <tr>
-              <th className="px-4 py-2 font-medium">Name</th>
-              <th className="px-4 py-2 font-medium">Role</th>
-              <th className="hidden px-4 py-2 font-medium sm:table-cell">Joined</th>
-              <th className="w-12 px-4 py-2">
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {members.data.map((m) => {
-              const isSelf = m.userId === user?.id;
-              const editable = (canAssign || canRemove) && m.role !== 'owner' && !isSelf;
+      <DataTable
+        caption="Workspace members"
+        data={members.data}
+        getRowId={(m) => m.userId}
+        searchPlaceholder="Search members…"
+        initialSorting={[{ id: 'name', desc: false }]}
+        columns={[
+          {
+            id: 'name',
+            header: 'Member',
+            accessorFn: (m) => `${m.displayName} ${m.email}`,
+            enableHiding: false,
+            meta: { label: 'Member' },
+            cell: ({ row }) => {
+              const m = row.original;
               return (
-                <tr key={m.userId} className="border-b border-border last:border-0">
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <Avatar name={m.displayName} url={m.avatarUrl} size={32} />
-                      <div className="min-w-0">
-                        <div className="truncate font-medium">
-                          {m.displayName}{' '}
-                          {isSelf ? <span className="text-fg-muted">(you)</span> : null}
-                        </div>
-                        <div className="truncate text-xs text-fg-muted">{m.email}</div>
-                      </div>
+                <div className="flex items-center gap-3">
+                  <Avatar name={m.displayName} url={m.avatarUrl} size={34} />
+                  <div className="min-w-0">
+                    <div className="truncate font-medium">
+                      {m.displayName}{' '}
+                      {m.userId === user?.id ? <span className="text-fg-muted">(you)</span> : null}
                     </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <Badge>{m.roleName || roleLabel(m.role)}</Badge>
-                    {m.status !== 'active' ? <Badge className="ml-1">{m.status}</Badge> : null}
-                  </td>
-                  <td className="hidden px-4 py-3 text-fg-muted sm:table-cell">
-                    {formatDate(m.joinedAt)}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    {editable ? (
-                      <Menu
-                        trigger={
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Manage ${m.displayName}`}
-                          >
-                            <MoreHorizontal aria-hidden />
-                          </Button>
-                        }
-                      >
-                        {canAssign ? <MenuLabel>Change role</MenuLabel> : null}
-                        {(canAssign ? INVITE_ROLE_OPTIONS : []).map((o) => (
-                          <MenuItem
-                            key={o.value}
-                            disabled={o.value === m.role}
-                            onSelect={() => {
-                              changeRole.mutate({ userId: m.userId, role: o.value });
-                            }}
-                          >
-                            {o.label}
-                          </MenuItem>
-                        ))}
-                        {canAssign && canRemove ? <MenuSeparator /> : null}
-                        <MenuItem
-                          danger
-                          disabled={!canRemove}
-                          onSelect={() => {
-                            if (
-                              window.confirm(
-                                `Remove ${m.displayName} from ${ws.name}? Their work stays in the workspace.`,
-                              )
-                            )
-                              remove.mutate(m.userId);
-                          }}
-                        >
-                          Remove from workspace
-                        </MenuItem>
-                      </Menu>
-                    ) : null}
-                  </td>
-                </tr>
+                    <div className="truncate text-xs text-fg-muted">{m.email}</div>
+                  </div>
+                </div>
               );
-            })}
-          </tbody>
-        </table>
-      </Card>
+            },
+          },
+          {
+            id: 'role',
+            header: 'Role',
+            accessorFn: (m) => m.roleName || roleLabel(m.role),
+            meta: { label: 'Role' },
+            cell: ({ row }) => (
+              <span className="flex flex-wrap gap-1">
+                <Badge
+                  className={
+                    row.original.role === 'owner'
+                      ? 'border-brand-300 text-brand-700 dark:text-brand-100'
+                      : undefined
+                  }
+                >
+                  {row.original.roleName || roleLabel(row.original.role)}
+                </Badge>
+                {row.original.status !== 'active' ? <Badge>{row.original.status}</Badge> : null}
+              </span>
+            ),
+          },
+          {
+            id: 'joined',
+            header: 'Joined',
+            accessorKey: 'joinedAt',
+            meta: {
+              label: 'Joined',
+              className: 'hidden whitespace-nowrap text-fg-muted sm:table-cell',
+            },
+            cell: ({ row }) => formatDate(row.original.joinedAt),
+          },
+          {
+            id: 'actions',
+            header: () => <span className="sr-only">Actions</span>,
+            enableSorting: false,
+            enableHiding: false,
+            meta: { align: 'right' },
+            cell: ({ row }) => {
+              const m = row.original;
+              const editable =
+                (canAssign || canRemove) && m.role !== 'owner' && m.userId !== user?.id;
+              if (!editable) return null;
+              return (
+                <Menu
+                  trigger={
+                    <Button variant="ghost" size="icon" aria-label={`Manage ${m.displayName}`}>
+                      <MoreHorizontal aria-hidden />
+                    </Button>
+                  }
+                >
+                  {canAssign ? <MenuLabel>Change role</MenuLabel> : null}
+                  {(canAssign ? INVITE_ROLE_OPTIONS : []).map((o) => (
+                    <MenuItem
+                      key={o.value}
+                      disabled={o.value === m.role}
+                      onSelect={() => {
+                        changeRole.mutate({ userId: m.userId, role: o.value });
+                      }}
+                    >
+                      {o.label}
+                    </MenuItem>
+                  ))}
+                  {canAssign && canRemove ? <MenuSeparator /> : null}
+                  {canRemove ? (
+                    <MenuItem
+                      danger
+                      onSelect={() => {
+                        if (
+                          window.confirm(
+                            `Remove ${m.displayName} from ${ws.name}? Their work stays in the workspace.`,
+                          )
+                        )
+                          remove.mutate(m.userId);
+                      }}
+                    >
+                      Remove from workspace
+                    </MenuItem>
+                  ) : null}
+                </Menu>
+              );
+            },
+          },
+        ]}
+      />
       {canInvite && invitations.data && invitations.data.length > 0 ? (
         <section>
           <h2 className="mb-3 font-semibold">Pending invitations</h2>

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { safeNext } from '../src/features/auth/auth-pages';
 import { positionBetween } from '../src/features/tasks/board-view';
 import { ApiError } from '../src/lib/api';
-import { computeWindow } from '../src/lib/windowing';
 
 describe('safeNext', () => {
   it('keeps same-origin paths', () => {
@@ -31,20 +30,6 @@ describe('positionBetween', () => {
     expect(positionBetween(undefined, 5)).toBeLessThan(5);
     expect(positionBetween(5, undefined)).toBeGreaterThan(5);
     expect(Number.isFinite(positionBetween(undefined, undefined))).toBe(true);
-  });
-});
-
-describe('computeWindow', () => {
-  it('renders only visible rows plus overscan', () => {
-    const w = computeWindow(10_000, 44, 4400, 440, 5);
-    expect(w.start).toBe(95);
-    expect(w.end).toBe(115);
-    expect(w.offsetTop).toBe(95 * 44);
-    expect(w.totalHeight).toBe(440_000);
-  });
-  it('clamps at the edges', () => {
-    const w = computeWindow(3, 44, 0, 800, 10);
-    expect(w).toMatchObject({ start: 0, end: 3 });
   });
 });
 
