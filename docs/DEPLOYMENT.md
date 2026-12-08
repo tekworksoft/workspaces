@@ -1,0 +1,53 @@
+# Deployment
+
+## Supabase
+
+1. Create a project. Note the project URL, the publishable (anon) key and the
+   database connection string.
+2. Apply `supabase/migrations/*.sql` in order, then `supabase/seed.sql`.
+3. Auth settings: set the Site URL to the web app's URL and add
+   `https://<web-host>/auth/callback` and `https://<web-host>/reset-password`
+   as redirect URLs. Enable the OAuth providers you want and list them in
+   `VITE_OAUTH_PROVIDERS`.
+4. Make yourself a platform admin if needed:
+   `insert into public.platform_admins (user_id) values ('<auth user id>');`
+
+## API
+
+Environment: see `apps/api/.env.example`. In production `BREVO_API_KEY` is
+required and every CORS origin must be `https://`.
+
+```bash
+docker build -f apps/api/Dockerfile -t taskforge-api .
+docker run --env-file apps/api/.env -p 4000:4000 taskforge-api
+```
+
+Run one more instance with `EMAIL_WORKER_ENABLED=true` to send queued email.
+Health checks: `GET /health/live`, `GET /health/ready` (checks the database).
+Set `TRUST_PROXY=true` behind a load balancer so rate limits see client IPs.
+
+## Web
+
+The web app is a static build; its configuration is compiled in.
+
+```bash
+docker build -f apps/web/Dockerfile \
+  --build-arg VITE_SUPABASE_URL=https://<project>.supabase.co \
+  --build-arg VITE_SUPABASE_PUBLISHABLE_KEY=<publishable key> \
+  --build-arg VITE_API_URL=https://api.example.com \
+  -t taskforge-web .
+```
+
+Any static host works if it falls back to `index.html` for unknown paths and
+never caches `index.html` (see `apps/web/nginx.conf`).
+
+## AI providers
+
+Rows in `ai_provider_configs` choose providers, models, priority, limits and
+costs. `api_key_ref` names the environment variable holding the key (for
+example `ANTHROPIC_API_KEY`); set that variable on the API only.
+
+## Environments
+
+Use separate Supabase projects and API deployments for development, UAT and
+production (`NODE_ENV` accepts `development`, `test`, `uat`, `production`).

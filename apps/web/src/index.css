@@ -1,0 +1,150 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-brand-50: oklch(0.97 0.02 275);
+  --color-brand-100: oklch(0.93 0.04 275);
+  --color-brand-500: oklch(0.58 0.2 275);
+  --color-brand-600: oklch(0.51 0.21 275);
+  --color-brand-700: oklch(0.45 0.19 275);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-raised: var(--surface-raised);
+  --color-border: var(--border);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-danger: oklch(0.58 0.21 25);
+  --color-success: oklch(0.62 0.16 150);
+  --color-warning: oklch(0.75 0.16 75);
+}
+
+:root {
+  --surface: oklch(1 0 0);
+  --surface-muted: oklch(0.975 0.004 270);
+  --surface-raised: oklch(1 0 0);
+  --border: oklch(0.91 0.006 270);
+  --fg: oklch(0.21 0.02 270);
+  --fg-muted: oklch(0.5 0.02 270);
+}
+
+.dark {
+  --surface: oklch(0.17 0.012 270);
+  --surface-muted: oklch(0.21 0.014 270);
+  --surface-raised: oklch(0.23 0.015 270);
+  --border: oklch(0.3 0.015 270);
+  --fg: oklch(0.95 0.005 270);
+  --fg-muted: oklch(0.7 0.015 270);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-surface text-fg antialiased;
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  @apply outline-2 outline-offset-2 outline-brand-500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Rich-text content shared by the editor and read-only renderer. */
+.prose-tf {
+  @apply text-[0.95rem] leading-relaxed;
+}
+.prose-tf > * + * {
+  @apply mt-3;
+}
+.prose-tf h1 {
+  @apply text-2xl font-semibold;
+}
+.prose-tf h2 {
+  @apply text-xl font-semibold;
+}
+.prose-tf h3 {
+  @apply text-lg font-semibold;
+}
+.prose-tf ul {
+  @apply list-disc pl-6;
+}
+.prose-tf ol {
+  @apply list-decimal pl-6;
+}
+.prose-tf ul[data-type='taskList'] {
+  @apply list-none pl-1;
+}
+.prose-tf ul[data-type='taskList'] li {
+  @apply flex items-start gap-2;
+}
+.prose-tf blockquote {
+  @apply border-l-4 border-border pl-4 text-fg-muted;
+}
+.prose-tf code {
+  @apply rounded bg-surface-muted px-1 py-0.5 font-mono text-[0.85em];
+}
+.prose-tf pre {
+  @apply overflow-x-auto rounded-lg bg-[oklch(0.2_0.02_270)] p-4 font-mono text-sm text-[oklch(0.92_0.01_270)];
+}
+.prose-tf pre code {
+  @apply bg-transparent p-0 text-inherit;
+}
+.prose-tf a {
+  @apply text-brand-600 underline underline-offset-2;
+}
+.prose-tf table {
+  @apply w-full border-collapse text-sm;
+}
+.prose-tf th,
+.prose-tf td {
+  @apply border border-border px-2 py-1 align-top;
+}
+.prose-tf th {
+  @apply bg-surface-muted font-medium;
+}
+.prose-tf hr {
+  @apply border-border;
+}
+.prose-tf img {
+  @apply max-w-full rounded-md;
+}
+.prose-tf .mention {
+  @apply rounded bg-brand-50 px-1 text-brand-700;
+}
+.prose-tf p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  @apply pointer-events-none float-left h-0 text-fg-muted;
+}
+.hljs-keyword,
+.hljs-built_in {
+  color: oklch(0.75 0.15 300);
+}
+.hljs-string {
+  color: oklch(0.78 0.14 150);
+}
+.hljs-comment {
+  color: oklch(0.6 0.02 270);
+  font-style: italic;
+}
+.hljs-number,
+.hljs-literal {
+  color: oklch(0.78 0.14 60);
+}
+.hljs-title,
+.hljs-function {
+  color: oklch(0.78 0.12 230);
+}

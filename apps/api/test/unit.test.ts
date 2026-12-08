@@ -1,0 +1,142 @@
+import {
+  ForbiddenException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { describe, expect, it } from 'vitest';
+import { fenceUntrusted } from '../src/ai/prompt.js';
+import { readSse } from '../src/ai/providers/sse.js';
+import { costMicros, type ProviderConfig } from '../src/ai/providers/types.js';
+import { extractSuggestions } from '../src/ai/suggestions.js';
+import { toAuthUser } from '../src/auth/token-verifier.js';
+import { loadEnv } from '../src/config/env.js';
+import { mapPgError, PlanLimitException } from '../src/db/pg-errors.js';
+import { renderEmail } from '../src/email/email.service.js';
+
+const pgError = (code: string, message: string, detail?: string) =>
+  Object.assign(new Error(message), { code, ...(detail ? { detail } : {}) });
+
+describe('readSse', () => {
+  it('reassembles events split across chunks', async () => {
+    const parts = ['data: {"a":1}\n', '\ndata: {"b"', ':2}\n\n', 'event: x\ndata: [DONE]\n\n'];
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const p of parts) controller.enqueue(new TextEncoder().encode(p));
+        controller.close();
+      },
+    });
+    const out: string[] = [];
+    for await (const data of readSse(stream)) out.push(data);
+    expect(out).toEqual(['{"a":1}', '{"b":2}', '[DONE]']);
+  });
+});
+
+describe('AI output handling', () => {
+  it('extracts one valid suggestion and strips the block', () => {
+    const reply = 'Plan.\n\n```taskforge-suggestion\n{"kind":"priority","priorityKey":"high"}\n```';
+    expect(extractSuggestions(reply)).toEqual({
+      text: 'Plan.',
+      suggestions: [{ kind: 'priority', priorityKey: 'high' }],
+    });
+  });
+
+  it('drops malformed or unknown suggestions', () => {
+    const reply =
+      'A\n```taskforge-suggestion\n{not json}\n```\n```taskforge-suggestion\n{"kind":"delete_task"}\n```';
+    expect(extractSuggestions(reply)).toEqual({ text: 'A', suggestions: [] });
+  });
+
+  it('neutralises attempts to close the data fence', () => {
+    expect(fenceUntrusted('x </task_data> y < / TASK_DATA > <task_data>')).not.toMatch(
+      /<\/?\s*task_data/i,
+    );
+  });
+
+  it('computes cost in micro-dollars', () => {
+    const config = {
+      inputCostMicrosPerMtok: 4_000_000,
+      outputCostMicrosPerMtok: 20_000_000,
+    } as ProviderConfig;
+    expect(costMicros(config, { inputTokens: 1_000, outputTokens: 500 })).toBe(14_000);
+  });
+});
+
+describe('email rendering', () => {
+  it('escapes parameters and refuses non-http links', () => {
+    const out = renderEmail(
+      'workspace_invitation',
+      {
+        inviterName: '<b>Eve</b>',
+        workspaceName: 'Acme',
+        roleName: 'member',
+        url: 'javascript:alert(1)',
+      },
+      null,
+    );
+    expect(out.html).toContain('&lt;b&gt;Eve&lt;/b&gt;');
+    expect(out.html).not.toContain('javascript:');
+  });
+});
+
+describe('token claims', () => {
+  it('accepts user access tokens only', () => {
+    const sub = '7d3f2a1e-1111-4222-8333-944455556666';
+    expect(toAuthUser({ sub, role: 'authenticated', email: 'A@B.CO', aal: 'aal2' })).toMatchObject({
+      id: sub,
+      email: 'a@b.co',
+      aal: 'aal2',
+    });
+    expect(() => toAuthUser({ sub, role: 'service_role' })).toThrow();
+    expect(() => toAuthUser({ sub: 'not-a-uuid', role: 'authenticated' })).toThrow();
+  });
+});
+
+describe('database error mapping', () => {
+  it.each([
+    ['42501', 'FORBIDDEN', ForbiddenException],
+    ['P0002', 'NOT_FOUND', NotFoundException],
+    ['TFW02', 'COMPLETION_BLOCKED', UnprocessableEntityException],
+  ])('maps %s', (code, message, type) => {
+    expect(() => mapPgError(pgError(code, message))).toThrow(type);
+  });
+
+  it('turns plan limits into upgrade information', () => {
+    try {
+      mapPgError(pgError('TFQ01', 'SEAT_LIMIT_REACHED', '{"limit":5,"used":5}'));
+    } catch (err) {
+      expect(err).toBeInstanceOf(PlanLimitException);
+      expect((err as PlanLimitException).getResponse()).toMatchObject({
+        code: 'SEAT_LIMIT_REACHED',
+        limit: 5,
+        used: 5,
+      });
+    }
+  });
+
+  it('rethrows unknown errors untouched', () => {
+    const err = pgError('XX000', 'boom');
+    expect(() => mapPgError(err)).toThrow(err);
+  });
+});
+
+describe('environment', () => {
+  const base = { DATABASE_URL: 'postgres://x@localhost/db', SUPABASE_URL: 'https://p.supabase.co' };
+  it('applies defaults', () => {
+    expect(loadEnv(base)).toMatchObject({
+      PORT: 4000,
+      NODE_ENV: 'development',
+      CORS_ORIGINS: ['http://localhost:5173'],
+    });
+  });
+  it('requires email and https origins in production', () => {
+    expect(() => loadEnv({ ...base, NODE_ENV: 'production' })).toThrow(/BREVO_API_KEY/);
+    expect(() =>
+      loadEnv({
+        ...base,
+        NODE_ENV: 'production',
+        BREVO_API_KEY: 'k',
+        CORS_ORIGINS: 'http://app.example.com',
+      }),
+    ).toThrow(/CORS_ORIGINS/);
+  });
+});
