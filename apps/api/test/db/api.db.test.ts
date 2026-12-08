@@ -14,6 +14,8 @@ let close: (() => Promise<void>) | undefined;
 let fakeProvider: Server | undefined;
 const providerRequests: { messages: { role: string; content: string }[] }[] = [];
 let providerReply = 'Here is a plan.';
+/** Set to make the fake provider refuse the next requests like OpenAI does. */
+let providerFailure: { status: number; message: string } | null = null;
 
 async function token(userId: string, email: string): Promise<string> {
   return new SignJWT({ role: 'authenticated', email, aal: 'aal1' })
@@ -61,6 +63,11 @@ beforeAll(async () => {
     req.on('data', (c: Buffer) => (raw += c.toString()));
     req.on('end', () => {
       providerRequests.push(JSON.parse(raw));
+      if (providerFailure) {
+        res.writeHead(providerFailure.status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: providerFailure.message } }));
+        return;
+      }
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       const words = providerReply.match(/[\s\S]{1,12}/g) ?? [];
       for (const w of words)
@@ -397,8 +404,43 @@ describe('HTTP API', () => {
     });
     expect(upgraded.status).toBe(201);
     expect(upgraded.body.subscription.planCode).toBe('professional');
+    // A provider that refuses requests: the user gets a clear failure, is not
+    // charged, and the admin sees the provider's own reason.
+    const project = await owner.call('POST', `/workspaces/${ws}/projects`, {
+      name: 'AI',
+      key: 'AIX',
+    });
+    const aiTask = await owner.call('POST', `/workspaces/${ws}/tasks`, {
+      projectId: project.body.id,
+      title: 'Check provider errors',
+    });
+    const conv = await owner.call(
+      'POST',
+      `/tasks/${aiTask.body.id as string}/ai/conversations`,
+      {},
+    );
+    providerFailure = { status: 400, message: "Unsupported parameter: 'max_tokens'" };
+    try {
+      const reply = await fetch(`${api}/v1/ai/conversations/${conv.body.id as string}/messages`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${await token(owner.id, owner.email)}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ quickAction: 'explain' }),
+      });
+      expect(await reply.text()).toContain('"type":"error"');
+    } finally {
+      providerFailure = null;
+    }
+    const afterFailure = await owner.call('GET', `/workspaces/${ws}/ai/status`);
+    expect(afterFailure.body.usage.used).toBe(0);
     const providers = await admin.call('GET', '/admin/ai-providers');
     expect(providers.status).toBe(200);
+    const fake = (providers.body as { label: string; lastError: string | null }[]).find(
+      (p) => p.label === 'Fake',
+    );
+    expect(fake?.lastError).toBe("ollama 400: Unsupported parameter: 'max_tokens'");
     for (const p of providers.body as Record<string, unknown>[]) {
       expect(typeof p.keyPresent).toBe('boolean');
       // Keys are never returned, only the name of the variable that holds them.

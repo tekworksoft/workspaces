@@ -108,6 +108,9 @@ export interface AdminAiProvider {
   requests30d: number;
   failures30d: number;
   keyPresent: boolean;
+  lastError: string | null;
+  lastErrorAt: string | null;
+  lastSuccessAt: string | null;
 }
 
 export interface AdminAuditEntry {

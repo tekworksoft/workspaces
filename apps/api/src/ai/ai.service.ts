@@ -380,7 +380,8 @@ export class AiService {
       yield {
         type: 'error',
         code: 'AI_PROVIDER_ERROR',
-        message: 'The AI service is unavailable. Please try again.',
+        message:
+          'The AI provider did not answer. Please try again; if it keeps failing, a platform administrator can see the reason under Super Admin → AI providers.',
       };
       return;
     }

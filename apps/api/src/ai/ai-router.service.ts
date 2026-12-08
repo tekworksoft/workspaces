@@ -81,6 +81,25 @@ export class AiRouterService {
     return configs;
   }
 
+  /** Stores the outcome on the provider row so the Super Admin can see why it fails. */
+  private async recordHealth(configId: string, error: string | null): Promise<void> {
+    try {
+      await this.db.asService((db) =>
+        error
+          ? db.query(
+              'update public.ai_provider_configs set last_error = $2, last_error_at = now() where id = $1',
+              [configId, error.slice(0, 500)],
+            )
+          : db.query(
+              'update public.ai_provider_configs set last_success_at = now() where id = $1',
+              [configId],
+            ),
+      );
+    } catch (err) {
+      this.log.warn(`Could not record AI provider health: ${(err as Error).message}`);
+    }
+  }
+
   /** Drops cached configuration so admin changes apply immediately. */
   invalidate(): void {
     this.cache = null;
@@ -112,12 +131,14 @@ export class AiRouterService {
           produced = true;
           yield { event, config };
         }
+        void this.recordHealth(config.id, null);
         return;
       } catch (err) {
         if (request.signal.aborted || produced) throw err;
         if (!(err instanceof AiProviderError)) throw err;
         lastError = err;
         this.log.warn(`AI provider ${config.provider}/${config.model} failed: ${err.message}`);
+        void this.recordHealth(config.id, err.message);
       }
     }
     throw lastError instanceof AiProviderError

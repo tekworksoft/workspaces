@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { readSse } from './sse.js';
 import {
   AiProviderError,
+  providerHttpError,
   type AiProviderAdapter,
   type AiProviderName,
   type AiRequest,
@@ -49,12 +50,7 @@ export class GeminiProvider implements AiProviderAdapter {
       if (request.signal.aborted) throw err;
       throw new AiProviderError('Gemini connection failed', true);
     }
-    if (!res.ok || !res.body) {
-      throw new AiProviderError(
-        `Gemini request failed (${res.status})`,
-        res.status === 429 || res.status >= 500,
-      );
-    }
+    if (!res.ok || !res.body) throw await providerHttpError('gemini', res);
     let usage = { inputTokens: 0, outputTokens: 0 };
     let stopReason: string | null = null;
     let model = config.model;
