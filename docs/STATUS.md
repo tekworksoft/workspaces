@@ -36,7 +36,7 @@ the Cmd+K palette, dark mode and a phone-sized viewport.
 
 - ✅ pnpm monorepo, strict TypeScript, ESLint `strictTypeChecked`, Prettier
 - ✅ Shared package: plans, permissions, schemas, sanitizer, markdown, CSV safety
-- ✅ CI workflow (`.github/workflows/ci.yml`) — ❔ first run pending on GitHub
+- ✅ CI workflow (`.github/workflows/ci.yml`) — passes on GitHub Actions (build, typecheck, lint, format, unit and database tests)
 - ❔ Dockerfiles for API and web, `docker-compose.yml` — no Docker daemon here
 - ✅ Docs: architecture, security, decisions, deployment
 
