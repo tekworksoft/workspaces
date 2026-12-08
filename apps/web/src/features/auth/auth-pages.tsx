@@ -46,10 +46,10 @@ function AuthShell({
   return (
     <main className="grid min-h-full lg:grid-cols-2">
       <section className="relative hidden overflow-hidden bg-gradient-to-br from-brand-700 via-brand-600 to-[oklch(0.55_0.18_300)] p-12 text-white lg:flex lg:flex-col">
-        <div className="flex items-center gap-2 text-lg font-semibold">
+        <Link to="/" className="flex items-center gap-2 text-lg font-semibold">
           <CheckSquare className="size-6" aria-hidden />
           TaskForge
-        </div>
+        </Link>
         <div className="my-auto max-w-md">
           <h2 className="text-3xl leading-tight font-semibold">
             Plan, track and finish work together.

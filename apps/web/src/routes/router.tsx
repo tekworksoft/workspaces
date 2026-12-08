@@ -1,5 +1,8 @@
 import { createBrowserRouter, Outlet } from 'react-router';
+import { PageLoader } from '@/components/ui/spinner';
+import { useAuth } from '@/features/auth/auth-context';
 import { UpgradeDialog } from '@/features/billing/upgrade-dialog';
+import { LandingPage } from '@/features/landing/landing-page';
 import {
   AuthCallbackPage,
   ForgotPasswordPage,
@@ -18,6 +21,13 @@ import {
   WorkspaceListPage,
 } from '@/features/workspaces/workspace-pages';
 
+/** Visitors see the landing page; signed-in users go straight to their workspaces. */
+function HomeGate() {
+  const { session, loading } = useAuth();
+  if (loading) return <PageLoader />;
+  return session ? <WorkspaceListPage /> : <LandingPage />;
+}
+
 function RootLayout() {
   return (
     <>
@@ -31,6 +41,7 @@ export const router = createBrowserRouter([
   {
     element: <RootLayout />,
     children: [
+      { path: '/', element: <HomeGate /> },
       { path: '/sign-in', element: <SignInPage /> },
       { path: '/sign-up', element: <SignUpPage /> },
       { path: '/forgot-password', element: <ForgotPasswordPage /> },
@@ -50,7 +61,6 @@ export const router = createBrowserRouter([
           </RequireAuth>
         ),
         children: [
-          { path: '/', element: <WorkspaceListPage /> },
           { path: '/new', element: <CreateWorkspacePage /> },
           { path: '/invite/:token', element: <AcceptInvitationPage /> },
           {
