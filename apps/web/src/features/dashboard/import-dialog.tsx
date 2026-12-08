@@ -41,6 +41,27 @@ const ALIASES: Record<ImportField, string[]> = {
 type Mapping = Partial<Record<ImportField, number>>;
 
 /** Exact header names first, then headers containing a known word ("Task Name" → title). */
+function cellText(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/** Reads the first sheet of an .xlsx file, or a CSV file, as rows of text. */
+async function readTable(file: File): Promise<string[][]> {
+  const name = file.name.toLowerCase();
+  if (name.endsWith('.xlsx')) {
+    const { readSheet } = await import('read-excel-file/browser');
+    const sheet = await readSheet(file);
+    return sheet.map((row) => row.map(cellText)).filter((row) => row.some((c) => c !== ''));
+  }
+  if (name.endsWith('.xls')) {
+    throw new Error('Old .xls files are not supported. Save the sheet as .xlsx or CSV first.');
+  }
+  return parseCsv(await file.text());
+}
+
 export function autoMap(headers: string[]): Mapping {
   const map: Mapping = {};
   const normalized = headers.map((h) => h.trim().toLowerCase());
@@ -169,10 +190,16 @@ export function ImportDialog({
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
-      toast.error('Please use a CSV file under 5 MB.');
+      toast.error('Please use a file under 5 MB.');
       return;
     }
-    const rows = parseCsv(await file.text());
+    let rows: string[][];
+    try {
+      rows = await readTable(file);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'That file could not be read.');
+      return;
+    }
     if (rows.length < 2) {
       toast.error('The file needs a header row and at least one task.');
       return;
@@ -192,7 +219,7 @@ export function ImportDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={`Import tasks into ${projectName}`}
-      description="Upload a CSV file (for example exported from Excel, Google Sheets, Jira or Trello), match its columns, check it, then import. Nothing is created until every row is valid."
+      description="Upload an Excel or CSV file (for example from Excel, Google Sheets, Jira or Trello), match its columns, check it, then import. Nothing is created until every row is valid."
       className="max-w-3xl"
       footer={
         fileName ? (
@@ -231,13 +258,14 @@ export function ImportDialog({
       {!fileName ? (
         <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-border p-8 text-center text-sm hover:bg-surface-muted">
           <FileUp className="size-7 text-fg-muted" aria-hidden />
-          <span className="font-medium text-brand-600">Choose a CSV file</span>
+          <span className="font-medium text-brand-600">Choose an Excel or CSV file</span>
           <span className="text-xs text-fg-muted">
-            The first row must contain column names. Counts as one import on your plan.
+            .xlsx or .csv. The first row must contain column names; for Excel, the first sheet is
+            used. Counts as one import on your plan.
           </span>
           <input
             type="file"
-            accept=".csv,text/csv"
+            accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             className="sr-only"
             onChange={(e) => void onFile(e.target.files?.[0])}
           />

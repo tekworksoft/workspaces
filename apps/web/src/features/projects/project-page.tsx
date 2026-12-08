@@ -1,7 +1,6 @@
 import {
   CalendarRange,
   Columns3,
-  Download,
   Inbox,
   Layers,
   List,
@@ -28,7 +27,7 @@ import { qk } from '@/lib/query';
 import type { Task } from '@/lib/types';
 import { cn, formatDate } from '@/lib/utils';
 import { useAuth } from '../auth/auth-context';
-import { useExportTasks } from '../dashboard/export';
+import { ExportMenu } from '../dashboard/export';
 import { ImportDialog } from '../dashboard/import-dialog';
 import { BacklogView } from '../sprints/backlog-view';
 import { BoardView } from '../tasks/board-view';
@@ -57,7 +56,6 @@ export function ProjectPage() {
   const canImport = useCan('imports.run');
   const canExport = useCan('exports.run');
   const [importOpen, setImportOpen] = useState(false);
-  const exportTasks = useExportTasks(ws.id);
   const project = useProject(projectId);
   const workflow = useWorkflow(ws.id);
   const members = useMembers(ws.id);
@@ -152,18 +150,7 @@ export function ProjectPage() {
                 <Upload aria-hidden /> Import
               </Button>
             ) : null}
-            {canExport ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={exportTasks.isPending}
-                onClick={() => {
-                  exportTasks.mutate(projectId);
-                }}
-              >
-                <Download aria-hidden /> Export
-              </Button>
-            ) : null}
+            {canExport ? <ExportMenu workspaceId={ws.id} projectId={projectId} /> : null}
             {canConfigure ? (
               <Button
                 variant="secondary"

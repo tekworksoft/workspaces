@@ -4,14 +4,12 @@ import {
   CalendarClock,
   CheckCircle2,
   CircleDot,
-  Download,
   LayoutDashboard,
   UserX,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { BarList, ChartCard, StatTile, TrendChart } from '@/components/charts';
-import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
 import { Card, ErrorState, ProgressBar } from '@/components/ui/misc';
 import { PageLoader } from '@/components/ui/spinner';
@@ -20,7 +18,7 @@ import { formatDate } from '@/lib/utils';
 import { useProjects } from '../projects/hooks';
 import { ProjectIcon } from '../projects/project-icon';
 import { useCan, useWorkspace } from '../workspaces/hooks';
-import { useExportTasks } from './export';
+import { ExportMenu } from './export';
 
 interface Dashboard {
   totals: {
@@ -63,7 +61,6 @@ export function DashboardPage() {
   const canExport = useCan('exports.run');
   const projects = useProjects(ws.id);
   const [projectId, setProjectId] = useState('');
-  const exportTasks = useExportTasks(ws.id);
   const q = useQuery({
     queryKey: ['dashboard', ws.id, projectId],
     placeholderData: (prev) => prev,
@@ -98,15 +95,7 @@ export function DashboardPage() {
           ]}
         />
         {canExport ? (
-          <Button
-            variant="secondary"
-            loading={exportTasks.isPending}
-            onClick={() => {
-              exportTasks.mutate(projectId || undefined);
-            }}
-          >
-            <Download aria-hidden /> Export CSV
-          </Button>
+          <ExportMenu workspaceId={ws.id} projectId={projectId || undefined} size="md" />
         ) : null}
       </div>
 
