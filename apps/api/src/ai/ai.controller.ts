@@ -42,6 +42,11 @@ export class AiController {
 
   constructor(@Inject(AiService) private readonly ai: AiService) {}
 
+  @Get('workspaces/:workspaceId/ai/status')
+  status(@CurrentUser() user: AuthUser, @Param('workspaceId', id) workspaceId: string) {
+    return this.ai.status(user, workspaceId);
+  }
+
   @Get('tasks/:taskId/ai/conversations')
   list(@CurrentUser() user: AuthUser, @Param('taskId', id) taskId: string) {
     return this.ai.listConversations(user, taskId);

@@ -8,7 +8,7 @@ import {
   type CreateWorkspaceInput,
 } from '@taskforge/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Building2, CheckSquare, LogOut, Plus } from 'lucide-react';
+import { ArrowRight, Building2, CheckSquare, LogOut, Plus, Shield } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
@@ -22,6 +22,7 @@ import { planName } from '@/lib/plans';
 import { qk } from '@/lib/query';
 import { supabase } from '@/lib/supabase';
 import type { Workspace } from '@/lib/types';
+import { useAdminMe } from '../admin/hooks';
 import { useAuth, displayNameOf } from '../auth/auth-context';
 import { InviteForm } from '../members/invite-form';
 import { useWorkspaces } from './hooks';
@@ -49,6 +50,7 @@ const METHOD_LABELS: Record<(typeof METHODOLOGIES)[number], string> = {
 
 function TopBar() {
   const { user } = useAuth();
+  const isAdmin = useAdminMe().data?.role === 'admin';
   return (
     <header className="flex h-14 items-center justify-between border-b border-border px-6">
       <Link to="/" className="flex items-center gap-2 font-semibold">
@@ -56,6 +58,13 @@ function TopBar() {
         TaskForge
       </Link>
       <div className="flex items-center gap-3 text-sm">
+        {isAdmin ? (
+          <Button asChild variant="secondary" size="sm">
+            <Link to="/admin">
+              <Shield aria-hidden /> Super Admin
+            </Link>
+          </Button>
+        ) : null}
         <span className="text-fg-muted">{displayNameOf(user)}</span>
         <Button variant="ghost" size="sm" onClick={() => void supabase.auth.signOut()}>
           <LogOut aria-hidden /> Sign out

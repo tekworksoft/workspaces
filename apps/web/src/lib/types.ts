@@ -3,6 +3,7 @@ import type {
   AiSuggestion,
   Permission,
   PlanCode,
+  ProjectSettings,
   ResolutionState,
   RichTextNode,
   StatusCategory,
@@ -69,6 +70,24 @@ export interface Project {
   createdAt: string;
   taskCount: number;
   completedCount: number;
+  settings: ProjectSettings;
+  activeSprint: { id: string; name: string; endDate: string | null } | null;
+}
+
+export interface Sprint {
+  id: string;
+  projectId: string;
+  name: string;
+  goal: string | null;
+  status: 'planned' | 'active' | 'completed';
+  startDate: string | null;
+  endDate: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  taskCount: number;
+  doneCount: number;
+  points: number;
+  donePoints: number;
 }
 
 export interface Assignee {

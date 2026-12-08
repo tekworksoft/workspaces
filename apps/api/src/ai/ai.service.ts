@@ -44,6 +44,13 @@ export type ChatStreamEvent =
 const HISTORY_MESSAGES = 12;
 const CHARS_PER_TOKEN = 3.5;
 
+export interface UsageSummaryRow {
+  used: number;
+  limit: number | null;
+  remaining: number | null;
+  resetsAt: string;
+}
+
 interface ConversationRow {
   id: string;
   workspace_id: string;
@@ -61,6 +68,66 @@ export class AiService {
     @Inject(AiRouterService) private readonly router: AiRouterService,
     @Inject(TasksService) private readonly tasks: TasksService,
   ) {}
+
+  /**
+   * Explains whether AI can be used in a workspace right now, and if not, why:
+   * missing permission, no provider configured on the platform, a plan without
+   * AI, or the monthly allowance used up (with the reset date).
+   */
+  async status(user: AuthUser, workspaceId: string) {
+    const row = await withPgErrors(
+      this.db.asUser(user, async (db) => {
+        const member = await many<{ ok: boolean }>(db, 'select app.is_member($1) as ok', [
+          workspaceId,
+        ]);
+        if (!member[0]?.ok) return null;
+        const rows = await many<{ allowed: boolean; usage: UsageSummaryRow | null }>(
+          db,
+          `select app.has_permission($1, 'ai.use') as allowed,
+                  app.usage_summary($1, 'ai_request', 'aiRequestsPerMonth') as usage`,
+          [workspaceId],
+        );
+        return rows[0] ?? null;
+      }),
+    );
+    if (!row) throw new NotFoundException({ code: 'NOT_FOUND' });
+    const providers = await this.router.usable();
+    const reasons: { code: string; message: string }[] = [];
+    if (!row.allowed) {
+      reasons.push({
+        code: 'NO_PERMISSION',
+        message:
+          'Your role in this workspace does not include the AI assistant. Ask an admin to change your role.',
+      });
+    }
+    if (providers.length === 0) {
+      reasons.push({
+        code: 'AI_NOT_CONFIGURED',
+        message:
+          'AI is not set up on this platform yet. A platform administrator needs to add an AI provider key on the server.',
+      });
+    }
+    const usage = row.usage;
+    if (usage?.limit === 0) {
+      reasons.push({
+        code: 'PLAN_EXCLUDES_AI',
+        message: 'Your current plan does not include AI requests.',
+      });
+    } else if (usage && usage.limit !== null && usage.remaining === 0) {
+      reasons.push({
+        code: 'QUOTA_EXHAUSTED',
+        message: `All ${usage.limit} AI requests for this month are used. The allowance resets on ${new Date(
+          usage.resetsAt,
+        ).toDateString()}, or upgrade for more.`,
+      });
+    }
+    return {
+      available: reasons.length === 0,
+      reasons,
+      usage,
+      providers: providers.map((p) => ({ provider: p.provider, model: p.model })),
+    };
+  }
 
   async listConversations(user: AuthUser, taskId: string) {
     return this.db.asUser(user, async (db) => {

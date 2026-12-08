@@ -1,6 +1,12 @@
-import { Body, Controller, Get, Inject, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { createProjectSchema, uuid, type CreateProjectInput } from '@taskforge/shared';
+import {
+  createProjectSchema,
+  updateProjectSchema,
+  uuid,
+  type CreateProjectInput,
+  type UpdateProjectInput,
+} from '@taskforge/shared';
 import { z } from 'zod';
 import { type AuthUser, CurrentUser } from '../auth/auth-user.js';
 import { ZodPipe } from '../common/zod.pipe.js';
@@ -35,6 +41,15 @@ export class ProjectsController {
   @Get('projects/:projectId')
   get(@CurrentUser() user: AuthUser, @Param('projectId', id) projectId: string) {
     return this.projects.get(user, projectId);
+  }
+
+  @Patch('projects/:projectId')
+  update(
+    @CurrentUser() user: AuthUser,
+    @Param('projectId', id) projectId: string,
+    @Body(new ZodPipe(updateProjectSchema)) body: UpdateProjectInput,
+  ) {
+    return this.projects.update(user, projectId, body);
   }
 
   @Post('projects/:projectId/archive')

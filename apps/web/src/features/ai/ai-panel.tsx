@@ -8,7 +8,18 @@ import {
   type UsageSummary,
 } from '@taskforge/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bot, Globe, Lock, Plus, Send, Sparkles, Square, Trash2, X } from 'lucide-react';
+import {
+  Bot,
+  CircleAlert,
+  Globe,
+  Lock,
+  Plus,
+  Send,
+  Sparkles,
+  Square,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -191,6 +202,12 @@ function SuggestionCard({
   );
 }
 
+interface AiStatus {
+  available: boolean;
+  reasons: { code: string; message: string }[];
+  usage: UsageSummary | null;
+}
+
 interface LiveReply {
   text: string;
   pendingUser: string;
@@ -211,6 +228,11 @@ export function AiPanel({
   const qc = useQueryClient();
   const showUpgrade = useUpgrade((s) => s.show);
   const entitlements = useEntitlements(task.workspaceId);
+  const status = useQuery({
+    queryKey: ['ai-status', task.workspaceId],
+    staleTime: 30_000,
+    queryFn: () => api<AiStatus>(`/workspaces/${task.workspaceId}/ai/status`),
+  });
   const [usage, setUsage] = useState<UsageSummary | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [input, setInput] = useState('');
@@ -306,6 +328,8 @@ export function AiPanel({
 
   const summary = usage ?? entitlements.data?.usage.aiRequests ?? null;
   const own = active?.ownerId === user?.id;
+  const unavailable = status.data && !status.data.available ? status.data.reasons : null;
+  const blocked = live !== null || Boolean(unavailable);
 
   return (
     <aside
@@ -413,6 +437,22 @@ export function AiPanel({
       ) : null}
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3" aria-live="polite">
+        {unavailable ? (
+          <div
+            role="alert"
+            className="rounded-lg border border-warning/60 bg-warning/10 p-3 text-sm"
+          >
+            <p className="mb-1 flex items-center gap-1.5 font-medium">
+              <CircleAlert className="size-4 text-warning" aria-hidden /> AI isn’t available right
+              now
+            </p>
+            <ul className="list-disc space-y-1 pl-5 text-fg-muted">
+              {unavailable.map((r) => (
+                <li key={r.code}>{r.message}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {messages.error ? <ErrorState error={errorMessage(messages.error)} /> : null}
         {(messages.data ?? []).length === 0 && !live ? (
           <div className="space-y-2 text-sm text-fg-muted">
@@ -475,7 +515,7 @@ export function AiPanel({
             <button
               key={a}
               type="button"
-              disabled={live !== null}
+              disabled={blocked}
               onClick={() => void send({ quickAction: a })}
               className="rounded-full border border-border px-2 py-0.5 text-xs hover:bg-surface-muted disabled:opacity-50"
             >
@@ -489,7 +529,7 @@ export function AiPanel({
             id="ai-more"
             className="rounded-full border border-border bg-surface px-2 py-0.5 text-xs"
             value=""
-            disabled={live !== null}
+            disabled={blocked}
             onChange={(e) => {
               const value = e.target.value as AiQuickAction;
               if (AI_QUICK_ACTIONS.includes(value)) void send({ quickAction: value });
@@ -517,6 +557,7 @@ export function AiPanel({
           </label>
           <Textarea
             id="ai-input"
+            disabled={Boolean(unavailable)}
             className="max-h-40 min-h-10 flex-1 resize-none"
             rows={2}
             placeholder="Ask anything about this task…"
@@ -544,7 +585,7 @@ export function AiPanel({
               <Square aria-hidden />
             </Button>
           ) : (
-            <Button type="submit" size="icon" aria-label="Send" disabled={!input.trim()}>
+            <Button type="submit" size="icon" aria-label="Send" disabled={!input.trim() || blocked}>
               <Send aria-hidden />
             </Button>
           )}

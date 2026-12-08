@@ -27,6 +27,8 @@ async function bootstrap(): Promise<void> {
     credentials: false,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
     allowedHeaders: ['authorization', 'content-type'],
+    // Lets the browser read download file names and row counts.
+    exposedHeaders: ['content-disposition', 'x-row-count'],
     maxAge: 600,
   });
   app.setGlobalPrefix('v1', { exclude: ['health/live', 'health/ready'] });

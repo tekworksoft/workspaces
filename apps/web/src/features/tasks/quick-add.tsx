@@ -8,9 +8,12 @@ import { useCreateTask } from './hooks';
 export function QuickAddTask({
   workspaceId,
   projectId,
+  sprintId,
 }: {
   workspaceId: string;
   projectId: string;
+  /** When set (a Scrum board showing a sprint), new tasks go straight into it. */
+  sprintId?: string;
 }) {
   const [title, setTitle] = useState('');
   const create = useCreateTask(workspaceId);
@@ -22,7 +25,7 @@ export function QuickAddTask({
         const value = title.trim();
         if (!value) return;
         create.mutate(
-          { projectId, title: value, assigneeIds: [] },
+          { projectId, title: value, assigneeIds: [], ...(sprintId ? { sprintId } : {}) },
           {
             onSuccess: (task) => {
               setTitle('');

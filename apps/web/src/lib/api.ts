@@ -134,3 +134,21 @@ export function errorMessage(err: unknown): string {
   }
   return err instanceof Error ? err.message : 'Something went wrong.';
 }
+
+/** Authenticated GET of a file; triggers a browser download with the server's file name. */
+export async function apiDownload(path: string, fallbackName: string): Promise<void> {
+  const res = await fetch(`${env.VITE_API_URL}/v1${path}`, { headers: await authHeader() });
+  if (!res.ok) throw new ApiError(res.status, toErrorBody(parseJson(await res.text())));
+  const disposition = res.headers.get('content-disposition') ?? '';
+  const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1000);
+}

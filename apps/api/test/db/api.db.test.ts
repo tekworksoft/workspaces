@@ -347,4 +347,118 @@ describe('HTTP API', () => {
     ).toBe(404);
     expect((await teammate.call('GET', `/tasks/${task.id}/ai/conversations`)).body).toEqual([]);
   });
+
+  it('explains AI availability and keeps the Super Admin API to platform admins', async () => {
+    const owner = await user();
+    const created = await owner.call(
+      'POST',
+      '/workspaces',
+      workspaceBody(`ai-${randomUUID().slice(0, 6)}`),
+    );
+    const ws = created.body.id as string;
+    const status = await owner.call('GET', `/workspaces/${ws}/ai/status`);
+    expect(status.status).toBe(200);
+    expect(status.body).toMatchObject({ usage: { limit: 25 } });
+    expect(typeof status.body.available).toBe('boolean');
+    expect(Array.isArray(status.body.reasons)).toBe(true);
+    const outsider = await user();
+    expect((await outsider.call('GET', `/workspaces/${ws}/ai/status`)).status).toBe(404);
+
+    expect((await owner.call('GET', '/admin/me')).body).toEqual({ role: null });
+    const refused = await owner.call('GET', '/admin/overview');
+    expect(refused.status).toBe(403);
+    expect(refused.body).toMatchObject({ code: 'PLATFORM_ADMIN_REQUIRED' });
+
+    const admin = await user();
+    await pool.query('insert into platform_admins (user_id) values ($1)', [admin.id]);
+    expect((await admin.call('GET', '/admin/me')).body).toEqual({ role: 'admin' });
+    const list = await admin.call('GET', `/admin/workspaces?search=${created.body.slug as string}`);
+    expect(list.status).toBe(200);
+    expect(list.body.items[0]).toMatchObject({ id: ws, planCode: 'free', members: 1 });
+    const upgraded = await admin.call('POST', `/admin/workspaces/${ws}/plan`, {
+      planCode: 'professional',
+      reason: 'Invoice 1042 paid',
+    });
+    expect(upgraded.status).toBe(201);
+    expect(upgraded.body.subscription.planCode).toBe('professional');
+    const providers = await admin.call('GET', '/admin/ai-providers');
+    expect(providers.status).toBe(200);
+    for (const p of providers.body as Record<string, unknown>[]) {
+      expect(typeof p.keyPresent).toBe('boolean');
+      // Keys are never returned, only the name of the variable that holds them.
+      expect(JSON.stringify(p)).not.toMatch(/sk-|xkeysib/);
+    }
+  });
+
+  it('imports, exports and summarizes tasks within plan allowances', async () => {
+    const owner = await user();
+    const created = await owner.call(
+      'POST',
+      '/workspaces',
+      workspaceBody(`io-${randomUUID().slice(0, 6)}`),
+    );
+    const ws = created.body.id as string;
+    const project = await owner.call('POST', `/workspaces/${ws}/projects`, {
+      name: 'Ops',
+      key: 'OPS',
+    });
+    const projectId = project.body.id as string;
+
+    const rows = [
+      {
+        title: 'Rotate keys',
+        status: 'In Progress',
+        priority: 'high',
+        labels: ['security'],
+        dueDate: '2020-01-01',
+      },
+      { title: '=HYPERLINK("http://evil")', description: '**Bold** note', storyPoints: 3 },
+      { title: 'Bad row', status: 'Nope', assigneeEmail: 'stranger@example.com' },
+    ];
+    const dry = await owner.call('POST', `/workspaces/${ws}/import/tasks`, {
+      projectId,
+      rows,
+      dryRun: true,
+    });
+    expect(dry.status).toBe(201);
+    expect(dry.body).toMatchObject({ valid: 2, created: 0, dryRun: true });
+    expect(dry.body.errors[0]).toMatchObject({ row: 3 });
+    expect(dry.body.errors[0].message).toMatch(/unknown status.*not a member/);
+
+    // A real import with errors creates nothing.
+    const refused = await owner.call('POST', `/workspaces/${ws}/import/tasks`, { projectId, rows });
+    expect(refused.body.created).toBe(0);
+    const ok = await owner.call('POST', `/workspaces/${ws}/import/tasks`, {
+      projectId,
+      rows: rows.slice(0, 2),
+    });
+    expect(ok.body).toMatchObject({ created: 2, dryRun: false });
+
+    const res = await fetch(`${api}/v1/workspaces/${ws}/export/tasks?projectId=${projectId}`, {
+      headers: { authorization: `Bearer ${await token(owner.id, owner.email)}` },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toMatch(/text\/csv/);
+    const csv = await res.text();
+    expect(csv.split('\r\n')[0]).toContain('ID,Title,Project,Status');
+    expect(csv).toContain('OPS-1,Rotate keys,Ops,In Progress,High');
+    // Formula-like cells are neutralized for spreadsheet apps.
+    expect(csv).toContain(`"'=HYPERLINK(""http://evil"")"`);
+
+    const dash = await owner.call('GET', `/workspaces/${ws}/dashboard`);
+    expect(dash.status).toBe(200);
+    expect(dash.body.totals).toMatchObject({ total: 2, open: 2, overdue: 1 });
+    expect(dash.body.weekly).toHaveLength(12);
+
+    // Free plan: 5 exports a month; the sixth is refused with a plan-limit error.
+    for (let i = 0; i < 4; i++) {
+      const r = await fetch(`${api}/v1/workspaces/${ws}/export/tasks`, {
+        headers: { authorization: `Bearer ${await token(owner.id, owner.email)}` },
+      });
+      expect(r.status).toBe(200);
+    }
+    const sixth = await owner.call('GET', `/workspaces/${ws}/export/tasks`);
+    expect(sixth.status).toBe(403);
+    expect(sixth.body).toMatchObject({ code: 'QUOTA_EXCEEDED:export', limit: 5 });
+  });
 });

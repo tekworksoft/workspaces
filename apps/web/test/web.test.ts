@@ -60,3 +60,19 @@ describe('ApiError', () => {
     expect(new ApiError(403, { code: 'FORBIDDEN' }).isPlanLimit).toBe(false);
   });
 });
+
+describe('import column matching', () => {
+  it('recognises common header names', async () => {
+    const { autoMap } = await import('../src/features/dashboard/import-dialog');
+    expect(autoMap(['Task Name', 'Status', 'Priority', 'Due', 'Tags', 'Notes'])).toEqual({
+      title: 0,
+      status: 1,
+      priority: 2,
+      dueDate: 3,
+      labels: 4,
+      description: 5,
+    });
+    // Our own export round-trips.
+    expect(autoMap(['ID', 'Title', 'Project', 'Status', 'Assignees']).title).toBe(1);
+  });
+});

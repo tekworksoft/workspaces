@@ -16,9 +16,11 @@ import { useUi } from '@/lib/theme';
 import type { Member, TaskDetail } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
 import { useAuth } from '../auth/auth-context';
+import { useSprints } from '../projects/hooks';
 import { AiPanel } from '../ai/ai-panel';
 import { useMembers, useWorkflow, useWorkspace } from '../workspaces/hooks';
 import { ActivitySection } from './activity-section';
+import { AttachmentsSection } from './attachments-section';
 import { ChecklistSection } from './checklist-section';
 import { CommentsSection } from './comments-section';
 import { DescriptionSection } from './description-section';
@@ -32,6 +34,44 @@ function Prop({ label, children }: { label: string; children: ReactNode }) {
       <span className="text-fg-muted">{label}</span>
       <div className="min-w-0">{children}</div>
     </div>
+  );
+}
+
+/** Sprint picker; only shown for projects that use sprints (or tasks already in one). */
+function SprintField({
+  task,
+  editable,
+  save,
+}: {
+  task: TaskDetail;
+  editable: boolean;
+  save: (p: TaskPatch) => void;
+}) {
+  const sprints = useSprints(task.projectId);
+  const open = (sprints.data ?? []).filter(
+    (s) => s.status !== 'completed' || s.id === task.sprintId,
+  );
+  if (open.length === 0 && !task.sprintId) return null;
+  return (
+    <Prop label="Sprint">
+      <NativeSelect
+        aria-label="Sprint"
+        className="h-8"
+        value={task.sprintId ?? ''}
+        disabled={!editable}
+        onChange={(e) => {
+          save({ sprintId: e.target.value || null });
+        }}
+      >
+        <option value="">Backlog (no sprint)</option>
+        {open.map((s) => (
+          <option key={s.id} value={s.id} disabled={s.status === 'completed'}>
+            {s.name}
+            {s.status === 'active' ? ' (active)' : s.status === 'completed' ? ' (completed)' : ''}
+          </option>
+        ))}
+      </NativeSelect>
+    </Prop>
   );
 }
 
@@ -355,6 +395,7 @@ export function TaskDetailPage() {
                 }}
               />
             </Prop>
+            <SprintField task={t} editable={editable} save={save} />
             <Prop label="Story points">
               <Input
                 key={`sp-${t.version}`}
@@ -409,6 +450,17 @@ export function TaskDetailPage() {
                     <DescriptionSection task={t} editable={editable} />
                     <ChecklistSection task={t} editable={editable} />
                   </div>
+                ),
+              },
+              {
+                value: 'files',
+                label: 'Files',
+                content: (
+                  <AttachmentsSection
+                    task={t}
+                    canUpload={can('attachments.upload')}
+                    canManageAll={can('tasks.update')}
+                  />
                 ),
               },
               {

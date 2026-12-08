@@ -47,6 +47,7 @@ export const qk = {
   invitations: (id: string) => ['invitations', id] as const,
   projects: (id: string) => ['projects', id] as const,
   project: (id: string) => ['project', id] as const,
+  sprints: (projectId: string) => ['sprints', projectId] as const,
   workflow: (id: string) => ['workflow', id] as const,
   tasks: (workspaceId: string, filters: Record<string, string | undefined>) =>
     ['tasks', workspaceId, filters] as const,

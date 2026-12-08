@@ -4,7 +4,7 @@ import { useMatch, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { LIMIT_MESSAGES } from '@/lib/labels';
-import { formatLimit, formatPrice, usePlans } from '@/lib/plans';
+import { formatBytes, formatLimit, formatPrice, usePlans } from '@/lib/plans';
 import { useUpgrade } from '@/lib/upgrade';
 
 const LIMIT_KEYS: Readonly<Record<string, keyof Entitlements>> = {
@@ -15,6 +15,8 @@ const LIMIT_KEYS: Readonly<Record<string, keyof Entitlements>> = {
   'QUOTA_EXCEEDED:ai_document_analysis': 'aiDocumentAnalysesPerMonth',
   'QUOTA_EXCEEDED:import': 'importsPerMonth',
   'QUOTA_EXCEEDED:export': 'exportsPerMonth',
+  STORAGE_LIMIT_REACHED: 'storageBytes',
+  IMPORT_TOO_LARGE: 'recordsPerImport',
 };
 
 /**
@@ -34,6 +36,8 @@ export function UpgradeDialog() {
     noun: 'of this resource',
   };
   const key = LIMIT_KEYS[reason.code];
+  const bytes = key === 'storageBytes';
+  const fmt = (v: number | null) => (bytes ? formatBytes(v) : formatLimit(v));
   const options = (plans.data ?? Object.values(DEFAULT_PLANS)).filter(
     (p) => p.monthlyPriceUsdCents !== 0,
   );
@@ -48,9 +52,13 @@ export function UpgradeDialog() {
       description={
         reason.limit === null
           ? `Your current plan does not include more ${message.noun}.`
-          : `Your plan includes ${reason.limit.toLocaleString()} ${message.noun}${
-              reason.used === null ? '' : ` and ${reason.used.toLocaleString()} are in use`
-            }. Upgrade to continue — nothing you entered has been lost.`
+          : bytes
+            ? `Your plan includes ${formatBytes(reason.limit)} of file storage${
+                reason.used === null ? '' : ` and ${formatBytes(reason.used)} is in use`
+              }. Remove files or upgrade to continue.`
+            : `Your plan includes ${reason.limit.toLocaleString()} ${message.noun}${
+                reason.used === null ? '' : ` and ${reason.used.toLocaleString()} are in use`
+              }. Upgrade to continue — nothing you entered has been lost.`
       }
       footer={
         <>
@@ -79,9 +87,7 @@ export function UpgradeDialog() {
                 {formatPrice(p.monthlyPriceUsdCents)}
                 {p.monthlyPriceUsdCents === null ? '' : ' / workspace / month'}
               </div>
-              <div className="mt-2 font-medium">
-                {formatLimit(p.entitlements[key] as number | null)}
-              </div>
+              <div className="mt-2 font-medium">{fmt(p.entitlements[key] as number | null)}</div>
               <div className="text-xs text-fg-muted">{message.noun}</div>
             </li>
           ))}

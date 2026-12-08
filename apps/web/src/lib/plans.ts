@@ -58,6 +58,8 @@ export function formatLimit(value: number | null, unit = ''): string {
 
 export function formatBytes(bytes: number | null): string {
   if (bytes === null) return 'Unlimited';
-  const gb = bytes / 1024 ** 3;
-  return gb >= 1 ? `${gb.toLocaleString()} GB` : `${Math.round(bytes / 1024 ** 2)} MB`;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 ** 2) return `${Math.round(bytes / 1024)} KB`;
+  if (bytes < 1024 ** 3) return `${Math.round((bytes / 1024 ** 2) * 10) / 10} MB`;
+  return `${Math.round((bytes / 1024 ** 3) * 10) / 10} GB`;
 }

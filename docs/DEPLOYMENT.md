@@ -9,8 +9,13 @@
    `https://<web-host>/auth/callback` and `https://<web-host>/reset-password`
    as redirect URLs. Enable the OAuth providers you want and list them in
    `VITE_OAUTH_PROVIDERS`.
-4. Make yourself a platform admin if needed:
-   `insert into public.platform_admins (user_id) values ('<auth user id>');`
+4. Make yourself a platform admin:
+   `insert into public.platform_admins (user_id) select id from auth.users where email = 'you@example.com';`
+5. The attachments migration creates the private `attachments` storage bucket
+   and its policies; nothing needs to be created by hand.
+
+After pulling new code, apply new migrations with
+`npx supabase db push --remote` (existing data is kept).
 
 ## API
 

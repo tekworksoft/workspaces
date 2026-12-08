@@ -41,4 +41,6 @@ export const LIMIT_MESSAGES: Readonly<Record<string, { title: string; noun: stri
   },
   'QUOTA_EXCEEDED:import': { title: 'Monthly imports used up', noun: 'imports this month' },
   'QUOTA_EXCEEDED:export': { title: 'Monthly exports used up', noun: 'exports this month' },
+  STORAGE_LIMIT_REACHED: { title: 'File storage is full', noun: 'file storage' },
+  IMPORT_TOO_LARGE: { title: 'This import is too large for your plan', noun: 'rows per import' },
 };

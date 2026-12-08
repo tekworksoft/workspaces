@@ -4,10 +4,12 @@ import {
   CreditCard,
   FolderKanban,
   Home,
+  LayoutDashboard,
   LogOut,
   Menu as MenuIcon,
   Monitor,
   Moon,
+  Shield,
   Sun,
   Users,
 } from 'lucide-react';
@@ -21,8 +23,10 @@ import { planName } from '@/lib/plans';
 import { supabase } from '@/lib/supabase';
 import { useUi, type ThemePreference } from '@/lib/theme';
 import { cn } from '@/lib/utils';
+import { useAdminMe } from '../admin/hooks';
 import { displayNameOf, useAuth } from '../auth/auth-context';
 import { useProjects } from '../projects/hooks';
+import { ProjectIcon } from '../projects/project-icon';
 import {
   WorkspaceContext,
   useWorkspace,
@@ -53,6 +57,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
   const projects = useProjects(ws.id);
   const theme = useUi((s) => s.theme);
   const setTheme = useUi((s) => s.setTheme);
+  const isAdmin = useAdminMe().data?.role === 'admin';
   const base = `/w/${ws.slug}`;
   return (
     <nav aria-label="Workspace" className="flex h-full flex-col gap-4 p-3">
@@ -100,6 +105,9 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
         <NavLink to={base} end className={navClass}>
           <Home aria-hidden /> Home
         </NavLink>
+        <NavLink to={`${base}/dashboard`} className={navClass}>
+          <LayoutDashboard aria-hidden /> Dashboard
+        </NavLink>
         <NavLink to={`${base}/projects`} end className={navClass}>
           <FolderKanban aria-hidden /> Projects
         </NavLink>
@@ -115,11 +123,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
         <div className="space-y-0.5">
           {(projects.data ?? []).map((p) => (
             <NavLink key={p.id} to={`${base}/projects/${p.id}`} className={navClass}>
-              <span
-                className="size-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: p.color ?? '#6366f1' }}
-                aria-hidden
-              />
+              <ProjectIcon icon={p.icon} color={p.color} size="sm" />
               <span className="truncate">{p.name}</span>
             </NavLink>
           ))}
@@ -151,6 +155,18 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
             <Icon aria-hidden /> {label}
           </MenuItem>
         ))}
+        {isAdmin ? (
+          <>
+            <MenuSeparator />
+            <MenuItem
+              onSelect={() => {
+                void navigate('/admin');
+              }}
+            >
+              <Shield aria-hidden /> Super Admin
+            </MenuItem>
+          </>
+        ) : null}
         <MenuSeparator />
         <MenuItem onSelect={() => void supabase.auth.signOut()}>
           <LogOut aria-hidden /> Sign out
