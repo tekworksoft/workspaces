@@ -36,7 +36,7 @@ the Cmd+K palette, dark mode and a phone-sized viewport.
 
 - ✅ pnpm monorepo, strict TypeScript, ESLint `strictTypeChecked`, Prettier
 - ✅ Shared package: plans, permissions, schemas, sanitizer, markdown, CSV safety
-- ✅ CI workflow (`.github/workflows/ci.yml`) — ❔ not yet run on GitHub (push access missing, see below)
+- ✅ CI workflow (`.github/workflows/ci.yml`) — ❔ first run pending on GitHub
 - ❔ Dockerfiles for API and web, `docker-compose.yml` — no Docker daemon here
 - ✅ Docs: architecture, security, decisions, deployment
 
@@ -106,10 +106,3 @@ the Cmd+K palette, dark mode and a phone-sized viewport.
 - 🔒 Payments: Stripe, JazzCash, Easypaisa and others need merchant accounts and keys; manual verification flow is planned. Plan changes currently need a platform admin.
 - ⬜ Accessibility audit with assistive technology (keyboard and labels are in place; no screen-reader pass yet)
 - ⬜ Load and security testing at scale
-
-## Externally blocked: GitHub push
-
-Commits are made on the local branch `claude/dreamy-keller-ule65a`, but pushing
-was refused: Claude does not have GitHub access to `tekworksoft/workspaces`. To
-fix it, connect GitHub at <https://claude.ai/connect-github> and install the
-Claude GitHub App on the repository (or ask an organization owner to).
