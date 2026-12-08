@@ -64,6 +64,33 @@ Decisions made where the requirements left room, with the reason for each.
 16. **Invitation tokens are stored hashed** (SHA-256); the raw token only
     exists in the email link.
 
-17. **Migrations were edited in place during initial development.** None have
-    been applied to a shared environment yet. From the first deployment on,
-    changes go into new migration files.
+17. **Migrations are append-only once deployed.** The first three days of
+    migrations were edited in place before anything was deployed; since the
+    first real database push, every change is a new file (`20261209…`), so
+    `supabase db push` upgrades existing databases without data loss.
+
+18. **AI provider keys stay in server environment variables.** The Super Admin
+    screen stores only the variable's name (`*_API_KEY`) and shows whether the
+    server has it. Storing keys in the database would put them one SQL injection
+    or backup leak away from exposure.
+
+19. **Super Admin actions are database functions.** Each `app.admin_*` function
+    checks `is_platform_admin()` itself and writes the audit log with the admin
+    as actor, so the API cannot accidentally expose cross-tenant data, and plan
+    changes and suspensions always need a reason.
+
+20. **Uploads go straight to Supabase Storage.** The browser uploads under the
+    user's session (storage policies decide access); the API then registers the
+    file, reading its real size from storage rather than trusting the client, and
+    enforces the storage limit under a per-workspace lock. Types that can run
+    script (HTML, SVG, JavaScript, executables) are refused, and downloads use
+    60-second signed URLs.
+
+21. **Imports are all-or-nothing.** A dry run reports every invalid row; the
+    real import creates nothing unless all rows are valid, and plan limits hit
+    part-way roll the whole import back. Generic status words from other tools
+    ("Done", "In progress") map to the first status of the matching category.
+
+22. **Boards are configured per project, stored as validated JSON.** Settings
+    have defaults for every field, so older projects and partial settings keep
+    working, and a Scrum board shows only the active sprint.

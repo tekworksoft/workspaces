@@ -41,6 +41,31 @@ pnpm --filter @taskforge/web dev
 
 The API serves OpenAPI docs at `http://localhost:4000/docs` outside production.
 
+## Super Admin
+
+The Super Admin area (`/admin`) shows every workspace and user, changes plans,
+suspends workspaces, edits plan prices and limits, and configures AI providers.
+Grant the first admin once in the Supabase SQL editor, using the email you
+signed up with:
+
+```sql
+insert into public.platform_admins (user_id)
+select id from auth.users where email = 'you@example.com';
+```
+
+Sign out and in again; a **Super Admin** button appears on the workspace list
+and in your user menu. Further admins can be granted from **Users** in the
+admin area.
+
+## AI assistant
+
+Every workspace gets its plan's monthly AI allowance (Free: 25 requests)
+automatically once the platform has a provider key. Put the key in
+`apps/api/.env` (for example `ANTHROPIC_API_KEY=...` for Claude or
+`OPENAI_API_KEY=...` for ChatGPT), restart the API, and check **Super Admin →
+AI providers**: the provider should show **Key: Found**. Keys never leave the
+server, and provider usage is billed to your provider account.
+
 ## Scripts
 
 | Command          | Runs                                                                      |

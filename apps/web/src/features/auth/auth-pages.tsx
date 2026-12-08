@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CheckSquare } from 'lucide-react';
+import { Check, CheckSquare } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
@@ -27,6 +27,13 @@ const OAUTH_PROVIDERS = (import.meta.env.VITE_OAUTH_PROVIDERS ?? '')
 
 const OAUTH_LABELS = { google: 'Google', github: 'GitHub', azure: 'Microsoft' } as const;
 
+const HIGHLIGHTS = [
+  'Boards, lists, sprints and backlogs that each team can shape its own way',
+  'An AI assistant on every task that only changes things after you confirm',
+  'Resolution notes, reviews and a complete history of every change',
+  'Files, comments, dashboards and CSV import/export in one place',
+];
+
 function AuthShell({
   title,
   subtitle,
@@ -37,18 +44,48 @@ function AuthShell({
   children: ReactNode;
 }) {
   return (
-    <main className="flex min-h-full items-center justify-center bg-surface-muted p-4">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 flex items-center justify-center gap-2 text-lg font-semibold">
-          <CheckSquare className="size-6 text-brand-600" aria-hidden />
+    <main className="grid min-h-full lg:grid-cols-2">
+      <section className="relative hidden overflow-hidden bg-gradient-to-br from-brand-700 via-brand-600 to-[oklch(0.55_0.18_300)] p-12 text-white lg:flex lg:flex-col">
+        <div className="flex items-center gap-2 text-lg font-semibold">
+          <CheckSquare className="size-6" aria-hidden />
           TaskForge
         </div>
-        <div className="rounded-xl border border-border bg-surface-raised p-6 shadow-sm">
-          <h1 className="text-xl font-semibold">{title}</h1>
-          <p className="mt-1 mb-5 text-sm text-fg-muted">{subtitle}</p>
-          {children}
+        <div className="my-auto max-w-md">
+          <h2 className="text-3xl leading-tight font-semibold">
+            Plan, track and finish work together.
+          </h2>
+          <ul className="mt-8 space-y-4 text-white/90">
+            {HIGHLIGHTS.map((h) => (
+              <li key={h} className="flex gap-3">
+                <span className="mt-1 flex size-5 shrink-0 items-center justify-center rounded-full bg-white/20">
+                  <Check className="size-3" aria-hidden />
+                </span>
+                {h}
+              </li>
+            ))}
+          </ul>
         </div>
-      </div>
+        <p className="text-sm text-white/70">
+          Start on the Free plan and upgrade when your team grows.
+        </p>
+        <div
+          className="pointer-events-none absolute -right-24 -bottom-24 size-96 rounded-full bg-white/10"
+          aria-hidden
+        />
+      </section>
+      <section className="flex items-center justify-center bg-surface-muted p-4">
+        <div className="w-full max-w-sm">
+          <div className="mb-6 flex items-center justify-center gap-2 text-lg font-semibold lg:hidden">
+            <CheckSquare className="size-6 text-brand-600" aria-hidden />
+            TaskForge
+          </div>
+          <div className="rounded-2xl border border-border bg-surface-raised p-6 shadow-sm">
+            <h1 className="text-xl font-semibold">{title}</h1>
+            <p className="mt-1 mb-5 text-sm text-fg-muted">{subtitle}</p>
+            {children}
+          </div>
+        </div>
+      </section>
     </main>
   );
 }

@@ -15,10 +15,10 @@ Last updated: 2026-12-08. Items are marked:
 | `pnpm typecheck` (shared, api, web)                        | ✅ passes                           |
 | `pnpm exec eslint . --max-warnings=0` (no disabled rules)  | ✅ passes                           |
 | `prettier --check .`                                       | ✅ passes                           |
-| Shared unit tests                                          | ✅ 36 passed                        |
+| Shared unit tests                                          | ✅ 38 passed                        |
 | API unit tests                                             | ✅ 14 passed                        |
-| Web unit tests                                             | ✅ 7 passed                         |
-| Database + HTTP end-to-end tests (`pnpm test:db`)          | ✅ 34 passed                        |
+| Web unit tests                                             | ✅ 8 passed                         |
+| Database + HTTP end-to-end tests (`pnpm test:db`)          | ✅ 49 passed                        |
 | Production web build                                       | ✅ no warnings, all chunks < 300 kB |
 | Browser run (Playwright) against the real API and database | ✅ see below                        |
 
@@ -31,6 +31,14 @@ list views, dragging a card to another column, description autosave with bold
 text, version history, AI streaming, previewing and applying an AI checklist
 suggestion, the activity log showing the AI-sourced change, the members page,
 the Cmd+K palette, dark mode and a phone-sized viewport.
+
+Later browser runs covered: Scrum and bug-tracking projects from templates,
+creating, planning, starting and completing sprints, the sprint board, board
+settings (swimlanes, hidden columns, WIP limits), the Super Admin area (overview,
+workspace detail, manual plan change with audit entry, AI providers, plans,
+audit log), the AI panel explaining why AI is off, file uploads (with the
+storage service stubbed), blocked file types, CSV import with error reporting,
+CSV export download, and the dashboard in light and dark mode.
 
 ## Foundation
 
@@ -57,7 +65,13 @@ the Cmd+K palette, dark mode and a phone-sized viewport.
 - ✅ Usage metering: reserve, settle, release stale
 - ✅ Email outbox, Brevo sender, invitation and welcome templates — 🔒 real sending needs a Brevo API key
 - ✅ OpenAPI docs at `/docs`
-- 🟡 Platform tables exist (payments, invoices, webhooks, notifications, CMS, feature flags, support, admin access grants) without API endpoints yet
+- ✅ Sprints: create, edit, start (one active per project), complete with carry-over, delete planned
+- ✅ Per-project board settings (methodology, columns, WIP limits, swimlanes, card fields)
+- ✅ Attachments: private storage bucket with policies, real-size check, storage limit, audit of uploads/removals
+- ✅ CSV export (formula-safe) and import (validated, all-or-nothing), both metered by plan
+- ✅ Dashboard statistics (RLS-scoped)
+- ✅ Super Admin API: overview, workspaces, plan changes, suspension, limit overrides, users, plans, AI providers, audit log — every action checked in the database and audited
+- 🟡 Platform tables exist for payments, invoices, webhooks, notifications, CMS, feature flags and support, without API endpoints yet
 
 ## AI assistant
 
@@ -67,8 +81,9 @@ the Cmd+K palette, dark mode and a phone-sized viewport.
 - ✅ Suggestions with preview and confirmation; server verifies they match; AI-sourced activity
 - ✅ Monthly quota (Free: 25) with remaining count shown and upgrade dialog when used up
 - 🔒 Real provider calls need API keys (`ANTHROPIC_API_KEY`, etc.) — tested with a local stand-in server
-- ⬜ Attachment and document analysis (quick action hidden until attachments exist)
-- ⬜ Admin UI for provider configuration (configured in the `ai_provider_configs` table for now)
+- ✅ AI status: the panel explains why AI is unavailable (no permission, no provider key on the server, plan without AI, monthly allowance used up)
+- ✅ Super Admin screen to add, order, enable and disable providers; shows whether each key is present on the server (keys never leave the server)
+- ⬜ AI analysis of attached documents (quick action stays hidden until it works)
 
 ## Web app
 
@@ -76,9 +91,14 @@ the Cmd+K palette, dark mode and a phone-sized viewport.
 - 🟡 Supabase Auth flows are implemented but were not run against a live Supabase project here
 - ✅ Workspace list, two-step create wizard (details, invite team), accept invitation
 - ✅ Sidebar shell, workspace switcher, theme (light/dark/system), mobile navigation, skip link
-- ✅ Home: my work, overdue, completed this week
-- ✅ Projects list with progress, create project dialog
+- ✅ Home: greeting, project tiles, my work, overdue, completed this week
+- ✅ Projects list with progress; create dialog with templates (Kanban, Scrum, Bug tracking, Simple), icon and colour
 - ✅ Board (drag and drop with mouse, touch and keyboard), windowed list view, search, assignee filter, quick add
+- ✅ Each project's board is configurable: Kanban or Scrum, visible columns, WIP limits, swimlanes by assignee/priority/type, card fields, compact cards
+- ✅ Scrum: backlog & sprints view, sprint picker on the board, sprint field on tasks, sprint progress and goals
+- ✅ Files tab on tasks: drag-and-drop upload, download, remove
+- ✅ Dashboard with charts and table views; CSV import dialog and export buttons
+- ✅ Super Admin area (`/admin`): overview charts, workspaces, users, plans & limits, AI providers, audit log
 - ✅ Task detail: inline title, status, priority, type, assignees, dates, estimate, story points, labels
 - ✅ Rich-text editor: headings, marks, links, lists, task lists, quotes, code blocks with highlighting, tables, images by URL, alignment, undo/redo, word count
 - ✅ Description autosave with conflict handling and version history with restore
@@ -89,19 +109,19 @@ the Cmd+K palette, dark mode and a phone-sized viewport.
 - ✅ Plan & usage page with plan comparison read from the database
 - ✅ Upgrade dialog for every plan limit, shown in place without redirecting
 - ✅ Cmd/Ctrl+K command palette (pages, projects, task search)
-- 🟡 Images are inserted by https URL only; uploads wait for attachments
+- 🟡 Editor images are inserted by https URL; uploaded files live in the Files tab
 - ⬜ @mentions in the editor (the sanitizer already allows mention nodes)
 
 ## Pending
 
-- ⬜ Attachments and storage quota (Supabase Storage, signed URLs, scanning)
+- ⬜ Virus scanning of uploaded files (they are stored with scan status `pending`; no scanner is connected)
+- ❔ Storage bucket and policies were tested against a stand-in schema; run against real Supabase Storage after `db push`
 - ⬜ Additional views: calendar, timeline/Gantt, table with column customization, workload
-- ⬜ Sprints UI and burndown; time tracking UI (tables exist)
+- ⬜ Burndown chart; time tracking UI (tables exist)
 - ⬜ Notifications (in-app and email) and realtime updates
-- ⬜ Import (CSV/Excel) and export UI — CSV formula protection is in place
 - ⬜ Custom roles UI, project-level members UI, workspace settings and workflow editor
-- ⬜ Automations, reports and dashboards
-- ⬜ Super Admin portal, CMS, support tickets, feature flags UI
+- ⬜ Automations; saved custom reports
+- ⬜ CMS, support tickets and feature-flag screens in the Super Admin area
 - ⬜ Landing site
 - 🔒 Payments: Stripe, JazzCash, Easypaisa and others need merchant accounts and keys; manual verification flow is planned. Plan changes currently need a platform admin.
 - ⬜ Accessibility audit with assistive technology (keyboard and labels are in place; no screen-reader pass yet)
