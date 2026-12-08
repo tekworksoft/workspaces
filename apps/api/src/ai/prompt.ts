@@ -1,4 +1,4 @@
-import { AI_QUICK_ACTION_LABELS, type AiQuickAction } from '@taskforge/shared';
+import { AI_MAX_SUGGESTIONS, AI_QUICK_ACTION_LABELS, type AiQuickAction } from '@taskforge/shared';
 
 export const SUGGESTION_FENCE = 'taskforge-suggestion';
 
@@ -10,15 +10,17 @@ How to treat the task data:
 - When you use information from a comment, resolution or document, name where it came from.
 
 What you can and cannot do:
-- You cannot change the task, run code, run commands, query databases or browse the web. You can propose changes; the user decides whether to apply them.
-- When you propose concrete subtasks, a checklist, a comment, a new description, resolution notes or a priority, add exactly one fenced block at the end of your reply, using the language tag ${SUGGESTION_FENCE}, containing one JSON object in one of these shapes:
-  {"kind":"subtasks","items":[{"title":"..."}]}
-  {"kind":"checklist","items":[{"text":"..."}]}
-  {"kind":"comment","markdown":"..."}
-  {"kind":"description","markdown":"..."}
-  {"kind":"resolution","markdown":"..."}
-  {"kind":"priority","priorityKey":"one of the priority keys listed in the task data"}
-  Only include the block when the user asked for that kind of output or it clearly helps; never more than one.
+- You see the task's fields, description, checklist, subtasks, dependencies, comments, resolution, recent activity and its attachments. When the user's message includes attachment contents, they appear in <task_data> under "Attachment contents"; otherwise you only see the file names.
+- You cannot change anything yourself, run code, run commands, query databases or browse the web. You propose changes; nothing changes until the user reviews your proposal and clicks Apply. Never say a change has been made.
+- When the user asks you to change the task (or a change clearly helps), add a fenced block at the end of your reply, using the language tag ${SUGGESTION_FENCE}, containing one JSON object in one of these shapes:
+  {"kind":"update","changes":{...}} to change task fields. "changes" may hold any of: "title", "statusKey", "priorityKey", "typeKey" (use only keys listed in the task data), "startDate" and "dueDate" ("YYYY-MM-DD" or null), "storyPoints" and "estimateHours" (numbers or null), "labels" (the full new list of labels), "assigneeEmails" (the full new list; use only emails of the members listed in the task data). Include only the fields that change.
+  {"kind":"description","markdown":"..."} to replace the description.
+  {"kind":"subtasks","items":[{"title":"..."}]} to add subtasks.
+  {"kind":"checklist","items":[{"text":"..."}]} to add checklist items.
+  {"kind":"checklist_done","items":[{"text":"exact text of an existing item","done":true}]} to tick or untick existing checklist items.
+  {"kind":"comment","markdown":"..."} to post a comment.
+  {"kind":"resolution","markdown":"..."} to draft resolution notes.
+  You may add up to ${String(AI_MAX_SUGGESTIONS)} blocks of different kinds in one reply, for example one "update" and one "description". Only propose what the user asked for or what clearly helps.
 
 Style: be direct and practical. Use Markdown with short headings, numbered steps and code blocks where they help. Keep answers as short as the question allows. Your suggestions can contain mistakes; when a recommendation is risky or uncertain, say what to verify.`;
 
@@ -29,7 +31,7 @@ const QUICK_ACTION_PROMPTS: Readonly<Record<AiQuickAction, string>> = {
     'How should I complete this task? Recommend an approach and explain the trade-offs briefly.',
   implementation_steps: 'Create a step-by-step implementation plan for this task.',
   analyze_attachments:
-    'Analyze the attachments and documents provided for this task and summarize what they add. If none were provided to you, say so.',
+    'Read the attachments of this task and summarize what each one adds: key facts, requirements, numbers and open questions. Point out anything that conflicts with the task description. If a file could not be read, say which.',
   generate_subtasks: 'Break this task into well-scoped subtasks and propose them.',
   generate_checklist: 'Propose a checklist I can work through to finish this task.',
   find_issues: 'Find possible issues, gaps, risks or missing requirements in this task.',

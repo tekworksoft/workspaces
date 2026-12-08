@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { uuid } from './common.js';
+import { isoDate, uuid } from './common.js';
 
 export const AI_QUICK_ACTIONS = [
   'explain',
@@ -39,10 +39,23 @@ export const createConversationSchema = z.object({
   title: z.string().trim().max(200).optional(),
 });
 
+/** Most characters of one attachment's text sent with a message. */
+export const AI_DOCUMENT_MAX_CHARS = 60_000;
+/** Most attachments read for one message. */
+export const AI_DOCUMENTS_MAX = 8;
+
+/** Text the browser extracted from one of the task's attachments. */
+export const aiDocumentSchema = z.object({
+  attachmentId: uuid,
+  text: z.string().max(AI_DOCUMENT_MAX_CHARS),
+});
+export type AiDocument = z.infer<typeof aiDocumentSchema>;
+
 export const sendAiMessageSchema = z
   .object({
     content: z.string().trim().max(8000).optional(),
     quickAction: z.enum(AI_QUICK_ACTIONS).optional(),
+    documents: z.array(aiDocumentSchema).max(AI_DOCUMENTS_MAX).optional(),
   })
   .refine((v) => Boolean(v.content) || Boolean(v.quickAction), {
     error: 'Provide a message or a quick action',
@@ -69,7 +82,37 @@ export const aiSuggestionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('description'), markdown: z.string().min(1).max(50_000) }),
   z.object({ kind: z.literal('resolution'), markdown: z.string().min(1).max(50_000) }),
   z.object({ kind: z.literal('priority'), priorityKey: z.string().max(40) }),
+  z.object({
+    kind: z.literal('update'),
+    /** Any combination of task fields; keys must be the workspace's own keys. */
+    changes: z
+      .object({
+        title: z.string().trim().min(1).max(500),
+        statusKey: z.string().max(40),
+        priorityKey: z.string().max(40),
+        typeKey: z.string().max(40),
+        startDate: isoDate.nullable(),
+        dueDate: isoDate.nullable(),
+        storyPoints: z.number().min(0).max(1000).nullable(),
+        estimateHours: z.number().min(0).max(10_000).nullable(),
+        labels: z.array(z.string().trim().min(1).max(40)).max(30),
+        assigneeEmails: z.array(z.email()).max(20),
+      })
+      .partial()
+      .strict()
+      .refine((c) => Object.keys(c).length > 0, { error: 'No changes' }),
+  }),
+  z.object({
+    kind: z.literal('checklist_done'),
+    items: z
+      .array(z.object({ text: z.string().min(1).max(500), done: z.boolean() }))
+      .min(1)
+      .max(50),
+  }),
 ]);
+
+/** Most proposals one reply may carry (each of a different kind). */
+export const AI_MAX_SUGGESTIONS = 3;
 export type AiSuggestion = z.infer<typeof aiSuggestionSchema>;
 
 export const applyAiSuggestionSchema = z.object({

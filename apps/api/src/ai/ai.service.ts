@@ -15,7 +15,7 @@ import {
 import { isDeepStrictEqual } from 'node:util';
 import type { AuthUser } from '../auth/auth-user.js';
 import { DatabaseService } from '../db/database.service.js';
-import { withPgErrors } from '../db/pg-errors.js';
+import { PlanLimitException, withPgErrors } from '../db/pg-errors.js';
 import { TasksService } from '../tasks/tasks.service.js';
 import { AiRouterService } from './ai-router.service.js';
 import { buildTaskContext } from './context-builder.js';
@@ -243,8 +243,22 @@ export class AiService {
         if (conversation.owner_id !== user.id && conversation.visibility !== 'shared') {
           throw new NotFoundException({ code: 'NOT_FOUND' });
         }
-        const context = await buildTaskContext(db, conversation.task_id, contextBudget);
-        if (!context) throw new NotFoundException({ code: 'NOT_FOUND' });
+        // Attachment text comes from the browser; keep only files of this task the caller can read.
+        const sent = input.documents ?? [];
+        const files = sent.length
+          ? await many<{ id: string; file_name: string; mime_type: string }>(
+              db,
+              `select id, file_name, mime_type from public.attachments
+                where id = any($1::uuid[]) and task_id = $2 and deleted_at is null`,
+              [sent.map((d) => d.attachmentId), conversation.task_id],
+            )
+          : [];
+        const documents = sent.flatMap((d) => {
+          const file = files.find((f) => f.id === d.attachmentId);
+          return file && d.text.trim()
+            ? [{ fileName: file.file_name, mimeType: file.mime_type, text: d.text }]
+            : [];
+        });
         const history = await many<AiChatMessage>(
           db,
           `select role, content from (
@@ -253,41 +267,89 @@ export class AiService {
               order by created_at desc limit $2) h order by created_at`,
           [conversationId, HISTORY_MESSAGES],
         );
-        return { conversation, context, history };
+        return { conversation, documents, history };
       }),
     );
 
     const { conversation } = prepared;
-    const reserved = await withPgErrors(
-      this.db.asService(async (db) => {
-        const reservation = await many<{ id: string }>(
-          db,
-          `select app_private.reserve_usage($1, 'ai_request', 'aiRequestsPerMonth', 1) as id`,
-          [conversation.workspace_id],
+    // Reading attachments uses one document analysis from the plan; without one left,
+    // the reply goes ahead with file names only and the model is told why.
+    let documentReservation: string | null = null;
+    let documentNote: string | undefined;
+    if (prepared.documents.length > 0) {
+      try {
+        documentReservation = await withPgErrors(
+          this.db.asService(async (db) => {
+            const rows = await many<{ id: string }>(
+              db,
+              `select app_private.reserve_usage($1, 'ai_document_analysis', 'aiDocumentAnalysesPerMonth', 1) as id`,
+              [conversation.workspace_id],
+            );
+            return required(rows[0]?.id, 'reservation id');
+          }),
         );
-        const ids = await many<{ id: string; role: string }>(
-          db,
-          `insert into public.ai_messages (workspace_id, conversation_id, role, author_id, content, quick_action, status, created_at)
+      } catch (err) {
+        if (!(err instanceof PlanLimitException)) throw err;
+        documentNote =
+          'File contents were not included: the workspace has used its monthly AI document analyses. Tell the user this if they ask about the files.';
+      }
+    }
+    const usedDocuments = documentReservation ? prepared.documents : [];
+    const context = await withPgErrors(
+      this.db.asUser(user, (db) =>
+        buildTaskContext(db, conversation.task_id, contextBudget, usedDocuments, documentNote),
+      ),
+    );
+    if (!context) throw new NotFoundException({ code: 'NOT_FOUND' });
+    const reserveRequest = () =>
+      withPgErrors(
+        this.db.asService(async (db) => {
+          const reservation = await many<{ id: string }>(
+            db,
+            `select app_private.reserve_usage($1, 'ai_request', 'aiRequestsPerMonth', 1) as id`,
+            [conversation.workspace_id],
+          );
+          const ids = await many<{ id: string; role: string }>(
+            db,
+            `insert into public.ai_messages (workspace_id, conversation_id, role, author_id, content, quick_action, status, created_at)
            values ($1, $2, 'user', $3, $4, $5, 'complete', clock_timestamp()),
                   ($1, $2, 'assistant', null, '', null, 'streaming', clock_timestamp() + interval '1 millisecond')
            returning id, role`,
-          [conversation.workspace_id, conversationId, user.id, userText, input.quickAction ?? null],
-        );
-        await db.query(
-          `update public.ai_conversations
+            [
+              conversation.workspace_id,
+              conversationId,
+              user.id,
+              userText,
+              input.quickAction ?? null,
+            ],
+          );
+          await db.query(
+            `update public.ai_conversations
               set updated_at = now(), title = coalesce(title, left($2, 80)) where id = $1`,
-          [conversationId, userText],
+            [conversationId, userText],
+          );
+          return {
+            reservationId: required(reservation[0]?.id, 'reservation id'),
+            userMessageId: required(ids.find((r) => r.role === 'user')?.id, 'user message id'),
+            assistantMessageId: required(
+              ids.find((r) => r.role === 'assistant')?.id,
+              'assistant message id',
+            ),
+          };
+        }),
+      );
+    let reserved: Awaited<ReturnType<typeof reserveRequest>>;
+    try {
+      reserved = await reserveRequest();
+    } catch (err) {
+      if (documentReservation) {
+        const held = documentReservation;
+        await this.db.asService((db) =>
+          db.query('select app_private.settle_usage($1, false)', [held]),
         );
-        return {
-          reservationId: required(reservation[0]?.id, 'reservation id'),
-          userMessageId: required(ids.find((r) => r.role === 'user')?.id, 'user message id'),
-          assistantMessageId: required(
-            ids.find((r) => r.role === 'assistant')?.id,
-            'assistant message id',
-          ),
-        };
-      }),
-    );
+      }
+      throw err;
+    }
 
     yield {
       type: 'start',
@@ -297,7 +359,7 @@ export class AiService {
 
     const messages: AiChatMessage[] = [
       ...prepared.history,
-      { role: 'user', content: `${prepared.context}\n\n${providerText}` },
+      { role: 'user', content: `${context}\n\n${providerText}` },
     ];
     let content = '';
     let usage: AiUsage = { inputTokens: 0, outputTokens: 0 };
@@ -337,6 +399,8 @@ export class AiService {
     const cost = used ? costMicros(used, usage) : 0;
     await this.db.asService(async (db) => {
       await db.query('select app_private.settle_usage($1, $2)', [reserved.reservationId, billable]);
+      if (documentReservation)
+        await db.query('select app_private.settle_usage($1, $2)', [documentReservation, billable]);
       await db.query(
         `update public.ai_messages
             set content = $2, suggestions = $3, status = $4, error_code = $5, provider = $6, model = $7,
@@ -485,6 +549,26 @@ export class AiService {
         );
         break;
       }
+      case 'update':
+        result = await this.applyUpdate(user, taskId, s.changes);
+        break;
+      case 'checklist_done': {
+        const task = (await this.tasks.get(user, taskId)) as {
+          checklist: { id: string; text: string; isDone: boolean }[] | null;
+        };
+        const items = task.checklist ?? [];
+        let changed = 0;
+        for (const wanted of s.items) {
+          const key = wanted.text.trim().toLowerCase();
+          const item = items.find((i) => i.text.trim().toLowerCase() === key);
+          if (item && item.isDone !== wanted.done) {
+            await this.tasks.toggleChecklistItem(user, taskId, item.id, wanted.done);
+            changed += 1;
+          }
+        }
+        result = { changed };
+        break;
+      }
       case 'resolution':
         // Resolving is a workflow step the user completes in the resolution form.
         return { kind: 'resolution', draft: markdownToDoc(s.markdown) };
@@ -495,5 +579,56 @@ export class AiService {
       ),
     );
     return { kind: s.kind, result };
+  }
+
+  /**
+   * Applies field changes the user confirmed. Runs as the user, so permissions,
+   * workflow transitions and completion rules apply exactly as for manual edits.
+   */
+  private async applyUpdate(
+    user: AuthUser,
+    taskId: string,
+    changes: Extract<AiSuggestion, { kind: 'update' }>['changes'],
+  ) {
+    const task = (await this.tasks.get(user, taskId)) as { version: number; workspaceId: string };
+    const { assigneeEmails, estimateHours, ...fields } = changes;
+    let assigneeIds: string[] | null = null;
+    if (assigneeEmails) {
+      const emails = assigneeEmails.map((e) => e.toLowerCase());
+      const members = await this.db.asUser(user, (db) =>
+        many<{ id: string; email: string }>(
+          db,
+          `select m.user_id as id, lower(p.email) as email from public.workspace_members m
+             join public.profiles p on p.id = m.user_id
+            where m.workspace_id = $1 and m.status = 'active' and lower(p.email) = any($2::text[])`,
+          [task.workspaceId, emails],
+        ),
+      );
+      const unknown = emails.filter((e) => !members.some((m) => m.email === e));
+      if (unknown.length > 0) {
+        throw new UnprocessableEntityException({
+          code: 'UNKNOWN_ASSIGNEE',
+          message: `Not members of this workspace: ${unknown.join(', ')}`,
+        });
+      }
+      assigneeIds = members.map((m) => m.id);
+    }
+    const patch = {
+      ...fields,
+      ...(estimateHours === undefined
+        ? {}
+        : { estimateMinutes: estimateHours === null ? null : Math.round(estimateHours * 60) }),
+    };
+    let detail: unknown = null;
+    if (Object.keys(patch).length > 0) {
+      detail = await this.tasks.update(
+        user,
+        taskId,
+        { ...patch, expectedVersion: task.version },
+        { activitySource: 'ai' },
+      );
+    }
+    if (assigneeIds) detail = await this.tasks.setAssignees(user, taskId, assigneeIds);
+    return detail;
   }
 }
