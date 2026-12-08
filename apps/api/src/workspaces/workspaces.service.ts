@@ -163,7 +163,14 @@ export class WorkspacesService {
         },
       })),
     );
-    return created.invitations.map(({ id, email, role }) => ({ id, email, role }));
+    // The inviter may share the link directly (e.g. when email is delayed); the
+    // token is only ever stored hashed, so this response is the one place it exists.
+    return created.invitations.map(({ id, email, role, token }) => ({
+      id,
+      email,
+      role,
+      url: `${this.env.APP_URL}/invite/${token}`,
+    }));
   }
 
   async acceptInvitation(user: AuthUser, token: string): Promise<WorkspaceSummary> {

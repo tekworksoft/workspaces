@@ -154,7 +154,25 @@ describe('HTTP API', () => {
           role: 'member',
         })),
       });
-    expect((await invite(4)).status).toBe(201);
+    // The inviter gets each link back so it can be shared even if email is delayed;
+    // the link works only for the invited address.
+    const invitee = await user();
+    const direct = await owner.call('POST', `/workspaces/${ws}/invitations`, {
+      invitations: [{ email: invitee.email, role: 'member' }],
+    });
+    expect(direct.status).toBe(201);
+    const url = (direct.body as { url: string }[])[0]?.url ?? '';
+    expect(url).toMatch(/^http:\/\/localhost:5173\/invite\/[A-Za-z0-9_-]{43}$/);
+    const tokenFromUrl = url.split('/invite/')[1];
+    const stranger = await user();
+    expect(
+      (await stranger.call('POST', '/invitations/accept', { token: tokenFromUrl })).status,
+    ).toBe(403);
+    const joined = await invitee.call('POST', '/invitations/accept', { token: tokenFromUrl });
+    expect(joined.status).toBe(201);
+    expect(joined.body).toMatchObject({ id: ws, role: 'member' });
+
+    expect((await invite(3)).status).toBe(201);
     const blocked = await invite(1);
     expect(blocked.status).toBe(403);
     expect(blocked.body).toMatchObject({ code: 'SEAT_LIMIT_REACHED', limit: 5, used: 5 });

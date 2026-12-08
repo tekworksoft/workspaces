@@ -1,7 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { inviteMembersSchema, type InviteMembersInput } from '@taskforge/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -14,8 +15,72 @@ import { qk } from '@/lib/query';
  * Invitations are all-or-nothing on the server: if the batch exceeds the seat
  * limit nothing is sent and the upgrade dialog opens (handled globally).
  */
+interface SentInvitation {
+  id: string;
+  email: string;
+  role: string;
+  url: string;
+}
+
+function CopyLink({ url, email }: { url: string; email: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      aria-label={`Copy invitation link for ${email}`}
+      onClick={() => {
+        void navigator.clipboard.writeText(url).then(() => {
+          setCopied(true);
+          toast.success('Invitation link copied');
+        });
+      }}
+    >
+      {copied ? <Check aria-hidden /> : <Copy aria-hidden />} {copied ? 'Copied' : 'Copy link'}
+    </Button>
+  );
+}
+
+/** Shown after sending: email may be delayed, so the links can also be shared directly. */
+function SentList({
+  sent,
+  onDone,
+  onMore,
+}: {
+  sent: SentInvitation[];
+  onDone?: () => void;
+  onMore: () => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <p className="text-sm">
+        {sent.length === 1 ? 'Invitation sent' : `${sent.length} invitations sent`} by email. You
+        can also share each link directly — it only works for the invited email address.
+      </p>
+      <ul className="space-y-2">
+        {sent.map((inv) => (
+          <li
+            key={inv.id}
+            className="flex items-center gap-2 rounded-lg border border-border p-2 text-sm"
+          >
+            <span className="min-w-0 flex-1 truncate">{inv.email}</span>
+            <CopyLink url={inv.url} email={inv.email} />
+          </li>
+        ))}
+      </ul>
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={onMore}>
+          Invite more
+        </Button>
+        {onDone ? <Button onClick={onDone}>Done</Button> : null}
+      </div>
+    </div>
+  );
+}
+
 export function InviteForm({ workspaceId, onDone }: { workspaceId: string; onDone?: () => void }) {
   const qc = useQueryClient();
+  const [sent, setSent] = useState<SentInvitation[] | null>(null);
   const form = useForm<InviteMembersInput>({
     resolver: zodResolver(inviteMembersSchema),
     defaultValues: { invitations: [{ email: '', role: 'member' }] },
@@ -23,20 +88,31 @@ export function InviteForm({ workspaceId, onDone }: { workspaceId: string; onDon
   const rows = useFieldArray({ control: form.control, name: 'invitations' });
   const invite = useMutation({
     mutationFn: (input: InviteMembersInput) =>
-      api<{ id: string; email: string }[]>(`/workspaces/${workspaceId}/invitations`, {
+      api<SentInvitation[]>(`/workspaces/${workspaceId}/invitations`, {
         method: 'POST',
         body: input,
       }),
-    onSuccess: (sent) => {
-      toast.success(sent.length === 1 ? 'Invitation sent' : `${sent.length} invitations sent`);
+    onSuccess: (result) => {
       form.reset({ invitations: [{ email: '', role: 'member' }] });
       void qc.invalidateQueries({ queryKey: qk.invitations(workspaceId) });
       void qc.invalidateQueries({ queryKey: qk.seats(workspaceId) });
-      onDone?.();
+      setSent(result);
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: qk.seats(workspaceId) }),
   });
   const errors = form.formState.errors.invitations;
+
+  if (sent) {
+    return (
+      <SentList
+        sent={sent}
+        {...(onDone ? { onDone } : {})}
+        onMore={() => {
+          setSent(null);
+        }}
+      />
+    );
+  }
 
   return (
     <form

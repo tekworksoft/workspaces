@@ -47,6 +47,15 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     if (this.env.EMAIL_WORKER_ENABLED) {
+      if (!this.env.BREVO_API_KEY) {
+        // Without a provider nothing can be delivered; leave emails queued
+        // rather than marking them as sent.
+        this.log.warn(
+          'EMAIL_WORKER_ENABLED is true but BREVO_API_KEY is empty: emails stay queued.',
+        );
+        return;
+      }
+      this.log.log(`Email worker started; sending as ${this.env.EMAIL_FROM_ADDRESS}`);
       this.timer = setInterval(() => void this.drain(), 5_000);
       this.timer.unref();
     }
@@ -113,10 +122,7 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
 
   private async send(row: OutboxRow): Promise<string> {
     const rendered = renderEmail(row.template_key, row.params, row.subject);
-    if (!this.env.BREVO_API_KEY) {
-      this.log.log(`[dev] email to ${row.to_email}: ${rendered.subject}`);
-      return 'dev-log';
-    }
+    if (!this.env.BREVO_API_KEY) throw new Error('BREVO_API_KEY is not configured');
     const res = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: {
@@ -133,7 +139,11 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
       }),
       signal: AbortSignal.timeout(15_000),
     });
-    if (!res.ok) throw new Error(`Brevo responded ${res.status}`);
+    if (!res.ok) {
+      // Brevo explains rejections (e.g. unverified sender) in the body.
+      const detail = (await res.text().catch(() => '')).slice(0, 300);
+      throw new Error(`Brevo responded ${res.status}: ${detail}`);
+    }
     const body = (await res.json()) as { messageId?: string };
     return body.messageId ?? 'unknown';
   }
