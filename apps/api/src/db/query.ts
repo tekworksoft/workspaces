@@ -35,3 +35,16 @@ export function required<T>(value: T | undefined | null, what: string): T {
   if (value === undefined || value === null) throw new Error(`Missing ${what}`);
   return value;
 }
+
+/**
+ * Runs queries one after another on a single client. A pg client cannot run
+ * queries concurrently (pg queues them and warns), so this replaces Promise.all
+ * for several reads inside one transaction while keeping tuple types.
+ */
+export async function inSequence<T extends unknown[]>(
+  ...thunks: { [K in keyof T]: () => Promise<T[K]> }
+): Promise<T> {
+  const results: unknown[] = [];
+  for (const thunk of thunks) results.push(await thunk());
+  return results as T;
+}

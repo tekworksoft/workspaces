@@ -50,6 +50,8 @@ export const updateTaskSchema = z
     storyPoints: z.number().min(0).max(1000).nullable(),
     sprintId: uuid.nullable(),
     labels: z.array(z.string().trim().min(1).max(40)).max(30),
+    /** Board ordering; fractional so a card can be placed between two others. */
+    position: z.number().min(-1e12).max(1e12),
     /** Optimistic concurrency: the `version` the client last saw. */
     expectedVersion: z.number().int().min(1),
   })

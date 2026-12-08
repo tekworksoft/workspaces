@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { safeNext } from '../src/features/auth/auth-pages';
+import { positionBetween } from '../src/features/tasks/board-view';
+import { ApiError } from '../src/lib/api';
+import { computeWindow } from '../src/lib/windowing';
+
+describe('safeNext', () => {
+  it('keeps same-origin paths', () => {
+    expect(safeNext('/w/acme/tasks/1?x=1')).toBe('/w/acme/tasks/1?x=1');
+  });
+  it('rejects open redirects', () => {
+    for (const bad of [
+      'https://evil.test',
+      '//evil.test',
+      '/\\evil.test',
+      'javascript:alert(1)',
+      null,
+    ]) {
+      expect(safeNext(bad)).toBe('/');
+    }
+  });
+});
+
+describe('positionBetween', () => {
+  it('places a card strictly between its neighbours', () => {
+    const p = positionBetween(10, 20);
+    expect(p).toBeGreaterThan(10);
+    expect(p).toBeLessThan(20);
+  });
+  it('handles the ends of a column', () => {
+    expect(positionBetween(undefined, 5)).toBeLessThan(5);
+    expect(positionBetween(5, undefined)).toBeGreaterThan(5);
+    expect(Number.isFinite(positionBetween(undefined, undefined))).toBe(true);
+  });
+});
+
+describe('computeWindow', () => {
+  it('renders only visible rows plus overscan', () => {
+    const w = computeWindow(10_000, 44, 4400, 440, 5);
+    expect(w.start).toBe(95);
+    expect(w.end).toBe(115);
+    expect(w.offsetTop).toBe(95 * 44);
+    expect(w.totalHeight).toBe(440_000);
+  });
+  it('clamps at the edges', () => {
+    const w = computeWindow(3, 44, 0, 800, 10);
+    expect(w).toMatchObject({ start: 0, end: 3 });
+  });
+});
+
+describe('ApiError', () => {
+  it('recognises plan limits from the API error shape', () => {
+    const err = new ApiError(403, {
+      code: 'SEAT_LIMIT_REACHED',
+      error: 'PlanLimit',
+      limit: 5,
+      used: 5,
+    });
+    expect(err.isPlanLimit).toBe(true);
+    expect(new ApiError(403, { code: 'FORBIDDEN' }).isPlanLimit).toBe(false);
+  });
+});

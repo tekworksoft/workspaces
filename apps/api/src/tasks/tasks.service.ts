@@ -18,7 +18,7 @@ import type { AuthUser } from '../auth/auth-user.js';
 import { cleanOptionalRichText, cleanRichText } from '../common/rich-text.js';
 import { type Db, DatabaseService, type TxOptions } from '../db/database.service.js';
 import { withPgErrors } from '../db/pg-errors.js';
-import { many, single } from '../db/query.js';
+import { inSequence, many, single } from '../db/query.js';
 
 const TASK_COLUMNS = `t.id, t.workspace_id as "workspaceId", t.project_id as "projectId", p.key as "projectKey",
   t.number, p.key || '-' || t.number as "displayId", t.parent_task_id as "parentTaskId", t.title,
@@ -45,6 +45,7 @@ const FIELD_COLUMNS: Record<string, string> = {
   storyPoints: 'story_points',
   sprintId: 'sprint_id',
   labels: 'labels',
+  position: 'position',
 };
 
 @Injectable()
@@ -444,28 +445,32 @@ export class TasksService {
 
   async workflowConfig(user: AuthUser, workspaceId: string) {
     return this.db.asUser(user, async (db) => {
-      const [statuses, priorities, types, settings] = await Promise.all([
-        many(
-          db,
-          `select key, name, category, color, position from public.task_statuses where workspace_id = $1 order by position`,
-          [workspaceId],
-        ),
-        many(
-          db,
-          `select key, name, rank, color from public.task_priorities where workspace_id = $1 order by rank`,
-          [workspaceId],
-        ),
-        many(
-          db,
-          `select key, name, icon, color from public.task_types where workspace_id = $1 order by name`,
-          [workspaceId],
-        ),
-        many<{ workflow: unknown }>(
-          db,
-          `select settings -> 'workflow' as workflow from public.workspaces where id = $1`,
-          [workspaceId],
-        ),
-      ]);
+      const [statuses, priorities, types, settings] = await inSequence(
+        () =>
+          many(
+            db,
+            `select key, name, category, color, position from public.task_statuses where workspace_id = $1 order by position`,
+            [workspaceId],
+          ),
+        () =>
+          many(
+            db,
+            `select key, name, rank, color from public.task_priorities where workspace_id = $1 order by rank`,
+            [workspaceId],
+          ),
+        () =>
+          many(
+            db,
+            `select key, name, icon, color from public.task_types where workspace_id = $1 order by name`,
+            [workspaceId],
+          ),
+        () =>
+          many<{ workflow: unknown }>(
+            db,
+            `select settings -> 'workflow' as workflow from public.workspaces where id = $1`,
+            [workspaceId],
+          ),
+      );
       return {
         statuses,
         priorities,

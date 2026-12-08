@@ -73,6 +73,19 @@ const LABELS: Partial<Record<TaskActivityAction, string>> = {
   'task.reopened': 'reopened this task',
   'task.ai_change_accepted': 'accepted an AI suggestion',
   'task.description_restored': 'restored an earlier description',
+  'task.type_changed': 'changed the type',
+  'task.start_date_changed': 'changed the start date',
+  'task.estimate_changed': 'changed the estimate',
+  'task.story_points_changed': 'changed the story points',
+  'task.sprint_changed': 'moved this task to another sprint',
+  'task.moved': 'moved this task',
+  'task.checklist_updated': 'updated the checklist',
+  'task.subtask_created': 'added a subtask',
+  'task.time_logged': 'logged time',
+  'task.resolution_reviewed': 'reviewed the resolution',
+  'task.imported': 'imported this task',
+  'task.exported': 'exported this task',
+  'task.deleted': 'deleted this task',
 };
 
 export function describeActivity(action: TaskActivityAction): string {

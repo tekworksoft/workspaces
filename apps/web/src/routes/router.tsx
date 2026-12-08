@@ -1,0 +1,98 @@
+import { createBrowserRouter, Outlet } from 'react-router';
+import { UpgradeDialog } from '@/features/billing/upgrade-dialog';
+import {
+  AuthCallbackPage,
+  ForgotPasswordPage,
+  RequireAuth,
+  ResetPasswordPage,
+  SignInPage,
+  SignUpPage,
+} from '@/features/auth/auth-pages';
+import { ProjectsPage } from '@/features/projects/projects-page';
+import { HomePage } from '@/features/shell/home-page';
+import { WorkspaceLayout } from '@/features/shell/workspace-layout';
+import {
+  AcceptInvitationPage,
+  CreateWorkspacePage,
+  NotFoundPage,
+  WorkspaceListPage,
+} from '@/features/workspaces/workspace-pages';
+
+function RootLayout() {
+  return (
+    <>
+      <Outlet />
+      <UpgradeDialog />
+    </>
+  );
+}
+
+export const router = createBrowserRouter([
+  {
+    element: <RootLayout />,
+    children: [
+      { path: '/sign-in', element: <SignInPage /> },
+      { path: '/sign-up', element: <SignUpPage /> },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      {
+        path: '/reset-password',
+        element: (
+          <RequireAuth>
+            <ResetPasswordPage />
+          </RequireAuth>
+        ),
+      },
+      { path: '/auth/callback', element: <AuthCallbackPage /> },
+      {
+        element: (
+          <RequireAuth>
+            <Outlet />
+          </RequireAuth>
+        ),
+        children: [
+          { path: '/', element: <WorkspaceListPage /> },
+          { path: '/new', element: <CreateWorkspacePage /> },
+          { path: '/invite/:token', element: <AcceptInvitationPage /> },
+          {
+            path: '/w/:slug',
+            element: <WorkspaceLayout />,
+            children: [
+              { index: true, element: <HomePage /> },
+              { path: 'projects', element: <ProjectsPage /> },
+              {
+                path: 'projects/:projectId',
+                lazy: () =>
+                  import('@/features/projects/project-page').then((m) => ({
+                    Component: m.ProjectPage,
+                  })),
+              },
+              {
+                path: 'tasks/:taskId',
+                lazy: () =>
+                  import('@/features/tasks/task-detail-page').then((m) => ({
+                    Component: m.TaskDetailPage,
+                  })),
+              },
+              {
+                path: 'members',
+                lazy: () =>
+                  import('@/features/members/members-page').then((m) => ({
+                    Component: m.MembersPage,
+                  })),
+              },
+              {
+                path: 'billing',
+                lazy: () =>
+                  import('@/features/billing/billing-page').then((m) => ({
+                    Component: m.BillingPage,
+                  })),
+              },
+              { path: '*', element: <NotFoundPage /> },
+            ],
+          },
+        ],
+      },
+      { path: '*', element: <NotFoundPage /> },
+    ],
+  },
+]);

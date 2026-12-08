@@ -1,7 +1,7 @@
 import { richTextToPlainText, sanitizeRichText } from '@taskforge/shared';
 import type { Db } from '../db/database.service.js';
 import { fenceUntrusted } from './prompt.js';
-import { many } from '../db/query.js';
+import { inSequence, many } from '../db/query.js';
 
 interface Section {
   title: string;
@@ -52,62 +52,70 @@ export async function buildTaskContext(
   if (!task) return null;
 
   const [priorities, assignees, checklist, subtasks, comments, resolution, activity, deps] =
-    await Promise.all([
-      many<{ key: string; name: string }>(
-        db,
-        'select key, name from public.task_priorities where workspace_id = $1 order by rank',
-        [task.workspace_id],
-      ),
-      many<{ name: string }>(
-        db,
-        `select p.display_name as name from public.task_assignees a join public.profiles p on p.id = a.user_id
+    await inSequence(
+      () =>
+        many<{ key: string; name: string }>(
+          db,
+          'select key, name from public.task_priorities where workspace_id = $1 order by rank',
+          [task.workspace_id],
+        ),
+      () =>
+        many<{ name: string }>(
+          db,
+          `select p.display_name as name from public.task_assignees a join public.profiles p on p.id = a.user_id
         where a.task_id = $1`,
-        [taskId],
-      ),
-      many<{ text: string; is_done: boolean }>(
-        db,
-        'select text, is_done from public.checklist_items where task_id = $1 order by position',
-        [taskId],
-      ),
-      many<{ title: string; status: string }>(
-        db,
-        `select title, status_key as status from public.tasks where parent_task_id = $1 and deleted_at is null
+          [taskId],
+        ),
+      () =>
+        many<{ text: string; is_done: boolean }>(
+          db,
+          'select text, is_done from public.checklist_items where task_id = $1 order by position',
+          [taskId],
+        ),
+      () =>
+        many<{ title: string; status: string }>(
+          db,
+          `select title, status_key as status from public.tasks where parent_task_id = $1 and deleted_at is null
         order by position limit 50`,
-        [taskId],
-      ),
-      many<{ author: string; body_text: string; created_at: Date }>(
-        db,
-        `select p.display_name as author, c.body_text, c.created_at from public.comments c
+          [taskId],
+        ),
+      () =>
+        many<{ author: string; body_text: string; created_at: Date }>(
+          db,
+          `select p.display_name as author, c.body_text, c.created_at from public.comments c
          join public.profiles p on p.id = c.author_id
         where c.task_id = $1 and c.deleted_at is null order by c.created_at desc limit 20`,
-        [taskId],
-      ),
-      many<{ summary: unknown; testing: unknown; root_cause: unknown; state: string }>(
-        db,
-        `select summary, testing, root_cause, state from public.task_resolutions
+          [taskId],
+        ),
+      () =>
+        many<{ summary: unknown; testing: unknown; root_cause: unknown; state: string }>(
+          db,
+          `select summary, testing, root_cause, state from public.task_resolutions
         where task_id = $1 and state <> 'superseded' order by created_at desc limit 1`,
-        [taskId],
-      ),
-      many<{
-        action: string;
-        actor: string | null;
-        old_value: unknown;
-        new_value: unknown;
-        created_at: Date;
-      }>(
-        db,
-        `select a.action, p.display_name as actor, a.old_value, a.new_value, a.created_at
+          [taskId],
+        ),
+      () =>
+        many<{
+          action: string;
+          actor: string | null;
+          old_value: unknown;
+          new_value: unknown;
+          created_at: Date;
+        }>(
+          db,
+          `select a.action, p.display_name as actor, a.old_value, a.new_value, a.created_at
          from public.task_activities a left join public.profiles p on p.id = a.actor_id
         where a.task_id = $1 order by a.created_at desc limit 30`,
-        [taskId],
-      ),
-      many<{ kind: string; title: string; status: string }>(
-        db,
-        `select d.kind, t.title, t.status_key as status from public.task_dependencies d
+          [taskId],
+        ),
+      () =>
+        many<{ kind: string; title: string; status: string }>(
+          db,
+          `select d.kind, t.title, t.status_key as status from public.task_dependencies d
          join public.tasks t on t.id = d.depends_on_task_id where d.task_id = $1`,
-        [taskId],
-      ),
-    ]);
+          [taskId],
+        ),
+    );
 
   const latestResolution = resolution[0];
   const sections: Section[] = [
