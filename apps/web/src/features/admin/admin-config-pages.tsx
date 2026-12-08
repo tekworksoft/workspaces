@@ -1,6 +1,6 @@
-import { AI_PROVIDERS, DEFAULT_PLANS, type AdminAiProviderInput } from '@taskforge/shared';
+import { AI_PROVIDERS, type AdminAiProviderInput } from '@taskforge/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bot, CheckCircle2, CircleAlert, CreditCard, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Bot, CheckCircle2, CircleAlert, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -9,236 +9,11 @@ import { Field, Input, NativeSelect } from '@/components/ui/input';
 import { Badge, Card, ErrorState } from '@/components/ui/misc';
 import { PageLoader } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
+import { confirmAction } from '@/lib/confirm';
 import { api, errorMessage } from '@/lib/api';
 import { cn, timeAgo } from '@/lib/utils';
 import { AdminHeader } from './admin-ui';
-import { adminKeys, type AdminAiProvider, type AdminPlan } from './hooks';
-
-const ENTITLEMENT_LABELS: Record<string, string> = {
-  maxMembers: 'Seats (members + pending invitations)',
-  maxProjects: 'Projects',
-  maxActiveTasks: 'Active tasks',
-  storageBytes: 'Storage (bytes)',
-  activityRetentionDays: 'Activity history (days)',
-  aiRequestsPerMonth: 'AI requests / month',
-  aiDocumentAnalysesPerMonth: 'AI document analyses / month',
-  importsPerMonth: 'Imports / month',
-  recordsPerImport: 'Records per import',
-  exportsPerMonth: 'Exports / month',
-  taskViews: 'Task views',
-  sprintManagement: 'Sprint management',
-  customBranding: 'Custom branding',
-  customRoles: 'Custom roles',
-  automation: 'Automation',
-  reporting: 'Reporting',
-  apiAccess: 'API access',
-  sso: 'Single sign-on',
-  prioritySupport: 'Priority support',
-};
-const LEVELS = ['none', 'limited', 'basic', 'standard', 'advanced', 'full', 'custom'];
-const KEYS = Object.keys(DEFAULT_PLANS.free.entitlements);
-
-function PlanEditor({ plan }: { plan: AdminPlan }) {
-  const qc = useQueryClient();
-  const [name, setName] = useState(plan.name);
-  const [price, setPrice] = useState(
-    plan.monthlyPriceUsdCents === null ? '' : String(plan.monthlyPriceUsdCents / 100),
-  );
-  const [isPublic, setIsPublic] = useState(plan.isPublic);
-  const [isActive, setIsActive] = useState(plan.isActive);
-  const [ent, setEnt] = useState<Record<string, unknown>>({ ...plan.entitlements });
-  const save = useMutation({
-    mutationFn: () =>
-      api<AdminPlan[]>(`/admin/plans/${plan.code}`, {
-        method: 'PATCH',
-        body: {
-          name,
-          monthlyPriceUsdCents: price.trim() === '' ? null : Math.round(Number(price) * 100),
-          entitlements: ent,
-          isPublic,
-          isActive,
-        },
-      }),
-    onSuccess: (plans) => {
-      qc.setQueryData(adminKeys.plans, plans);
-      void qc.invalidateQueries({ queryKey: ['plans'] });
-      toast.success(`${name} saved. Changes apply to every workspace on this plan immediately.`);
-    },
-  });
-  const set = (k: string, v: unknown) => {
-    setEnt((e) => ({ ...e, [k]: v }));
-  };
-  return (
-    <Card className="relative space-y-4 overflow-hidden">
-      <span
-        aria-hidden
-        className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand-500 to-accent-500"
-      />
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-lg font-semibold">{plan.name}</h2>
-        <span className="font-mono text-xs text-fg-muted">{plan.code}</span>
-        <Badge>{plan.workspaces} workspaces</Badge>
-        <Button
-          className="ml-auto"
-          size="sm"
-          loading={save.isPending}
-          onClick={() => {
-            save.mutate();
-          }}
-        >
-          Save {plan.name}
-        </Button>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-4">
-        <Field label="Display name">
-          {(p) => (
-            <Input
-              {...p}
-              value={name}
-              maxLength={60}
-              onChange={(e) => {
-                setName(e.target.value);
-              }}
-            />
-          )}
-        </Field>
-        <Field label="Price (USD / month)" hint="Empty = custom pricing">
-          {(p) => (
-            <Input
-              {...p}
-              type="number"
-              min={0}
-              step={0.01}
-              value={price}
-              onChange={(e) => {
-                setPrice(e.target.value);
-              }}
-            />
-          )}
-        </Field>
-        <label className="flex items-center gap-2 self-end pb-2 text-sm">
-          <input
-            type="checkbox"
-            checked={isPublic}
-            onChange={(e) => {
-              setIsPublic(e.target.checked);
-            }}
-          />{' '}
-          Shown on pricing
-        </label>
-        <label className="flex items-center gap-2 self-end pb-2 text-sm">
-          <input
-            type="checkbox"
-            checked={isActive}
-            disabled={plan.code === 'free'}
-            onChange={(e) => {
-              setIsActive(e.target.checked);
-            }}
-          />{' '}
-          Available
-        </label>
-      </div>
-      <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-        {KEYS.map((k) => {
-          const v = ent[k];
-          const id = `${plan.code}-${k}`;
-          if (typeof v === 'boolean') {
-            return (
-              <label key={k} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={v}
-                  onChange={(e) => {
-                    set(k, e.target.checked);
-                  }}
-                />
-                {ENTITLEMENT_LABELS[k] ?? k}
-              </label>
-            );
-          }
-          if (typeof v === 'string') {
-            return (
-              <div key={k} className="flex items-center gap-2 text-sm">
-                <label htmlFor={id} className="flex-1">
-                  {ENTITLEMENT_LABELS[k] ?? k}
-                </label>
-                <NativeSelect
-                  id={id}
-                  className="h-8 w-36"
-                  value={v}
-                  onChange={(e) => {
-                    set(k, e.target.value);
-                  }}
-                >
-                  {LEVELS.map((l) => (
-                    <option key={l} value={l}>
-                      {l}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
-            );
-          }
-          const unlimited = v === null;
-          return (
-            <div key={k} className="flex items-center gap-2 text-sm">
-              <label htmlFor={id} className="flex-1">
-                {ENTITLEMENT_LABELS[k] ?? k}
-              </label>
-              <Input
-                id={id}
-                type="number"
-                min={0}
-                className="h-8 w-32"
-                disabled={unlimited}
-                value={unlimited || typeof v !== 'number' ? '' : String(v)}
-                onChange={(e) => {
-                  set(k, Math.max(0, Math.floor(Number(e.target.value) || 0)));
-                }}
-              />
-              <label className="flex items-center gap-1 text-xs text-fg-muted">
-                <input
-                  type="checkbox"
-                  checked={unlimited}
-                  onChange={(e) => {
-                    set(k, e.target.checked ? null : 0);
-                  }}
-                />{' '}
-                ∞
-              </label>
-            </div>
-          );
-        })}
-      </div>
-    </Card>
-  );
-}
-
-export function AdminPlansPage() {
-  const q = useQuery({
-    queryKey: adminKeys.plans,
-    queryFn: () => api<AdminPlan[]>('/admin/plans'),
-  });
-  if (q.isPending) return <PageLoader />;
-  if (q.error)
-    return (
-      <div className="p-6">
-        <ErrorState error={errorMessage(q.error)} />
-      </div>
-    );
-  return (
-    <div className="mx-auto max-w-5xl space-y-4 p-6 lg:p-8">
-      <AdminHeader
-        icon={CreditCard}
-        title="Plans & limits"
-        subtitle="Prices and limits for every plan. Lowering a limit never deletes data; it only blocks new items above it. Each change is audited."
-      />
-      {q.data.map((p) => (
-        <PlanEditor key={p.code} plan={p} />
-      ))}
-    </div>
-  );
-}
+import { adminKeys, type AdminAiProvider } from './hooks';
 
 const PROVIDER_PRESETS: Record<
   (typeof AI_PROVIDERS)[number],
@@ -707,7 +482,13 @@ export function AdminAiPage() {
                     size="icon"
                     aria-label={`Delete ${p.label}`}
                     onClick={() => {
-                      if (window.confirm(`Remove ${p.label}?`)) remove.mutate(p.id);
+                      void confirmAction({
+                        title: `Remove ${p.label}?`,
+                        description: 'Workspaces will use the remaining providers.',
+                        confirmLabel: 'Remove',
+                      }).then((ok) => {
+                        if (ok) remove.mutate(p.id);
+                      });
                     }}
                   >
                     <Trash2 aria-hidden />

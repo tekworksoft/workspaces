@@ -39,6 +39,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { Badge, ErrorState } from '@/components/ui/misc';
 import { Select } from '@/components/ui/select';
 import { Tooltip } from '@/components/ui/tooltip';
+import { confirmAction } from '@/lib/confirm';
 import { ApiError, api, apiStream, errorMessage } from '@/lib/api';
 import { qk } from '@/lib/query';
 import type { AiConversation, AiMessage, TaskDetail, WorkflowConfig } from '@/lib/types';
@@ -481,8 +482,13 @@ export function AiPanel({
                 size="icon"
                 aria-label="Delete conversation"
                 onClick={() => {
-                  if (window.confirm('Delete this conversation?'))
-                    updateConversation.mutate({ id: active.id, body: { deleted: true } });
+                  void confirmAction({
+                    title: 'Delete this conversation?',
+                    description: 'Its messages are removed from the list for everyone.',
+                    confirmLabel: 'Delete',
+                  }).then((ok) => {
+                    if (ok) updateConversation.mutate({ id: active.id, body: { deleted: true } });
+                  });
                 }}
               >
                 <Trash2 aria-hidden />

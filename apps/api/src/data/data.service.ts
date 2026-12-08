@@ -5,12 +5,25 @@ import {
   richTextToPlainText,
   sanitizeRichText,
   toCsv,
+  type ExportFormat,
   type ImportTaskRow,
 } from '@taskforge/shared';
 import type { AuthUser } from '../auth/auth-user.js';
 import { type Db, DatabaseService } from '../db/database.service.js';
 import { withPgErrors } from '../db/pg-errors.js';
 import { many, single } from '../db/query.js';
+import { toDocx, toPdf, toPptx, toXlsx, type ExportTable } from './exporters.js';
+
+const MIME: Record<ExportFormat, string> = {
+  csv: 'text/csv; charset=utf-8',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
+
+/** ID, Title, Project, Status, Priority, Assignees, Due date: what fits on a page or slide. */
+const SUMMARY_COLUMNS = [0, 1, 2, 3, 4, 6, 9] as const;
 
 const EXPORT_HEADERS = [
   'ID',
@@ -88,7 +101,12 @@ export class DataService {
     );
   }
 
-  async exportTasks(user: AuthUser, workspaceId: string, projectId: string | undefined) {
+  async exportTasks(
+    user: AuthUser,
+    workspaceId: string,
+    projectId: string | undefined,
+    format: ExportFormat = 'csv',
+  ) {
     await this.db.asUser(user, (db) => this.requirePermission(db, workspaceId, 'exports.run'));
     const reservation = await this.reserve(workspaceId, 'export', 'exportsPerMonth');
     try {
@@ -117,33 +135,84 @@ export class DataService {
           [workspaceId, projectId ?? null],
         ),
       );
-      const csv = toCsv(
-        EXPORT_HEADERS,
-        rows.map((r) => [
-          r.id,
-          r.title,
-          r.project,
-          r.status,
-          r.priority,
-          r.type,
-          r.assignees,
-          r.labels,
-          r.start_date,
-          r.due_date,
-          r.story_points,
-          r.estimate_hours,
-          r.sprint,
-          r.created,
-          r.completed,
-          r.description,
-        ]),
-      );
+      const cells = rows.map((r) => [
+        r.id,
+        r.title,
+        r.project,
+        r.status,
+        r.priority,
+        r.type,
+        r.assignees,
+        r.labels,
+        r.start_date,
+        r.due_date,
+        r.story_points,
+        r.estimate_hours,
+        r.sprint,
+        r.created,
+        r.completed,
+        r.description,
+      ]) as ExportTable['rows'];
+      const meta = await this.exportMeta(user, workspaceId, projectId, rows);
+      const table: ExportTable = {
+        title: meta.title,
+        subtitle: meta.subtitle,
+        headers: EXPORT_HEADERS,
+        rows: cells,
+        summaryColumns: SUMMARY_COLUMNS,
+        highlights: meta.highlights,
+      };
+      const body =
+        format === 'xlsx'
+          ? Buffer.from(toXlsx(table))
+          : format === 'pptx'
+            ? Buffer.from(toPptx(table))
+            : format === 'pdf'
+              ? await toPdf(table)
+              : format === 'docx'
+                ? await toDocx(table)
+                : // A byte-order mark makes Excel open UTF-8 CSV correctly.
+                  `\uFEFF${toCsv(EXPORT_HEADERS, cells)}`;
       await this.settle(reservation, true);
-      return { csv, count: rows.length };
+      return { body, contentType: MIME[format], extension: format, count: rows.length };
     } catch (err) {
       await this.settle(reservation, false);
       throw err;
     }
+  }
+
+  /** Title, subtitle and headline counts for page-based exports. */
+  private async exportMeta(
+    user: AuthUser,
+    workspaceId: string,
+    projectId: string | undefined,
+    rows: Record<string, unknown>[],
+  ) {
+    const names = await this.db.asUser(user, (db) =>
+      single<{ workspace: string; project: string | null }>(
+        db,
+        `select w.name as workspace, (select p.name from public.projects p where p.id = $2) as project
+           from public.workspaces w where w.id = $1`,
+        [workspaceId, projectId ?? null],
+      ),
+    );
+    const byStatus = new Map<string, number>();
+    for (const r of rows) {
+      const status = typeof r.status === 'string' ? r.status : 'Unknown';
+      byStatus.set(status, (byStatus.get(status) ?? 0) + 1);
+    }
+    const date = new Date().toISOString().slice(0, 10);
+    return {
+      title: names.project ? `${names.project} tasks` : `${names.workspace} tasks`,
+      subtitle: `${names.workspace} · ${String(rows.length)} tasks · exported ${date}`,
+      highlights: [
+        { label: 'Tasks', value: rows.length },
+        ...[...byStatus.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 3)
+          .map(([label, value]) => ({ label, value })),
+      ],
+    };
   }
 
   private async workflowLookup(db: Db, workspaceId: string): Promise<WorkflowLookup> {

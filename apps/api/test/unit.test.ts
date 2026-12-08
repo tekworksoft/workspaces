@@ -3,8 +3,10 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { fenceUntrusted } from '../src/ai/prompt.js';
+import { toDocx, toPdf, toPptx, toXlsx, type ExportTable } from '../src/data/exporters.js';
 import { geminiGenerationConfig } from '../src/ai/providers/gemini.provider.js';
 import { readSse } from '../src/ai/providers/sse.js';
 import {
@@ -173,5 +175,44 @@ describe('gemini generation config', () => {
     });
     expect(geminiGenerationConfig('gemini-2.5-pro', 200).thinkingConfig?.thinkingBudget).toBe(128);
     expect(geminiGenerationConfig('gemini-2.0-flash', 4000)).toEqual({ maxOutputTokens: 4000 });
+  });
+});
+
+describe('task exports', () => {
+  const table: ExportTable = {
+    title: 'Website tasks',
+    subtitle: 'Acme · 12 tasks',
+    headers: ['ID', 'Title', 'Status', 'Points'],
+    rows: Array.from({ length: 12 }, (_, i) => [
+      `WEB-${String(i + 1)}`,
+      i === 0 ? 'Fix <b> & "quotes" \u0001 日本' : `Task ${String(i + 1)}`,
+      'To Do',
+      i,
+    ]),
+    summaryColumns: [0, 1, 2],
+    highlights: [{ label: 'Tasks', value: 12 }],
+  };
+
+  it('writes an Excel sheet with escaped text, numbers and a filter', () => {
+    const files = unzipSync(toXlsx(table));
+    const sheet = strFromU8(files['xl/worksheets/sheet1.xml'] ?? new Uint8Array());
+    expect(sheet).toContain('Fix &lt;b&gt; &amp; &quot;quotes&quot;  日本');
+    expect(sheet).not.toContain('\u0001');
+    expect(sheet).toContain('<c r="D3"><v>1</v></c>');
+    expect(sheet).toContain('<autoFilter ref="A1:D13"/>');
+  });
+
+  it('writes a title slide plus ten rows per table slide', () => {
+    const files = unzipSync(toPptx(table));
+    const slides = Object.keys(files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
+    expect(slides).toHaveLength(3);
+    expect(strFromU8(files['ppt/presentation.xml'] ?? new Uint8Array())).toContain('r:id="rId5"');
+  });
+
+  it('writes PDF and Word files', async () => {
+    const pdf = await toPdf(table);
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    const docx = unzipSync(new Uint8Array(await toDocx(table)));
+    expect(strFromU8(docx['word/document.xml'] ?? new Uint8Array())).toContain('Website tasks');
   });
 });

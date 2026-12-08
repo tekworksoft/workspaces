@@ -27,6 +27,7 @@ import { StatTile } from '@/components/charts';
 import { ServerDataTable } from '@/components/server-data-table';
 import { Button } from '@/components/ui/button';
 import { Avatar, Card, ErrorState } from '@/components/ui/misc';
+import { confirmAction } from '@/lib/confirm';
 import { api, errorMessage } from '@/lib/api';
 import { formatBytes, planName } from '@/lib/plans';
 import { tableQueryString, useTableParams } from '@/lib/table-params';
@@ -288,8 +289,13 @@ export function AdminUsersPage() {
                   variant="ghost"
                   size="sm"
                   onClick={() => {
-                    if (window.confirm(`Remove Super Admin access from ${u.email}?`))
-                      toggle.mutate({ id: u.id, admin: false });
+                    void confirmAction({
+                      title: 'Remove Super Admin access?',
+                      description: `${u.email} will no longer see or manage other workspaces.`,
+                      confirmLabel: 'Remove access',
+                    }).then((ok) => {
+                      if (ok) toggle.mutate({ id: u.id, admin: false });
+                    });
                   }}
                 >
                   Remove
@@ -306,8 +312,15 @@ export function AdminUsersPage() {
               variant="secondary"
               size="sm"
               onClick={() => {
-                if (window.confirm(`Give ${u.email} full Super Admin access to every workspace?`))
-                  toggle.mutate({ id: u.id, admin: true });
+                void confirmAction({
+                  title: 'Give full Super Admin access?',
+                  description: `${u.email} will be able to see and manage every workspace, plan and AI setting.`,
+                  confirmLabel: 'Make Super Admin',
+                  tone: 'warning',
+                  requireText: 'ADMIN',
+                }).then((ok) => {
+                  if (ok) toggle.mutate({ id: u.id, admin: true });
+                });
               }}
             >
               Make admin

@@ -6,6 +6,7 @@ import {
   Mail,
   ShieldAlert,
   SlidersHorizontal,
+  Trash2,
   UserMinus,
   UserPlus,
   UserCog,
@@ -91,6 +92,11 @@ const EVENTS: Record<string, EventKind> = {
     label: 'Workspace created',
     icon: Building2,
     tone: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  },
+  'project.deleted': {
+    label: 'Project deleted',
+    icon: Trash2,
+    tone: 'bg-rose-500/10 text-rose-700 dark:text-rose-300',
   },
   'member.invited': {
     label: 'Member invited',

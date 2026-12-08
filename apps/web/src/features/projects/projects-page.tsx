@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge, EmptyState, ErrorState, ProgressBar } from '@/components/ui/misc';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import { errorMessage } from '@/lib/api';
 import { useCan, useWorkspace } from '../workspaces/hooks';
 import { CreateProjectDialog } from './create-project-dialog';
@@ -16,7 +17,8 @@ export function ProjectsPage() {
   const canCreate = useCan('projects.create');
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const { data, isPending, error, refetch } = useProjects(ws.id);
+  const [showArchived, setShowArchived] = useState(false);
+  const { data, isPending, error, refetch } = useProjects(ws.id, showArchived);
   const needle = query.trim().toLowerCase();
   const shown = (data ?? []).filter(
     (p) =>
@@ -39,6 +41,14 @@ export function ProjectsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <label className="flex items-center gap-2 text-sm text-fg-muted">
+            <Switch
+              label="Show archived projects"
+              checked={showArchived}
+              onChange={setShowArchived}
+            />
+            Show archived
+          </label>
           {data && data.length > 3 ? (
             <div className="relative">
               <Search
@@ -114,6 +124,11 @@ export function ProjectsPage() {
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5">
                         <span className="truncate text-base font-semibold">{p.name}</span>
+                        {p.status === 'archived' ? (
+                          <span className="rounded-md bg-warning/15 px-1.5 text-[11px] font-semibold text-warning">
+                            Archived
+                          </span>
+                        ) : null}
                         {p.isPrivate ? (
                           <Lock className="size-3.5 shrink-0 text-fg-muted" aria-label="Private" />
                         ) : null}

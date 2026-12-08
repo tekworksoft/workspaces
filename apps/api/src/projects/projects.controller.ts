@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
   createProjectSchema,
@@ -60,5 +60,20 @@ export class ProjectsController {
   @Post('projects/:projectId/restore')
   restore(@CurrentUser() user: AuthUser, @Param('projectId', id) projectId: string) {
     return this.projects.setArchived(user, projectId, false);
+  }
+
+  /** Storage paths of every file in the project, so the client can remove them before deleting. */
+  @Get('projects/:projectId/file-paths')
+  filePaths(@CurrentUser() user: AuthUser, @Param('projectId', id) projectId: string) {
+    return this.projects.filePaths(user, projectId);
+  }
+
+  @Delete('projects/:projectId')
+  remove(
+    @CurrentUser() user: AuthUser,
+    @Param('projectId', id) projectId: string,
+    @Body(new ZodPipe(z.object({ confirm: z.string().max(20) }))) body: { confirm: string },
+  ) {
+    return this.projects.remove(user, projectId, body.confirm);
   }
 }

@@ -137,4 +137,23 @@ export class ProjectsService {
     if (updated === 0) throw new NotFoundException({ code: 'NOT_FOUND' });
     return this.get(user, projectId);
   }
+
+  async filePaths(user: AuthUser, projectId: string) {
+    const row = await withPgErrors(
+      this.db.asUser(user, (db) =>
+        single<{ v: string[] }>(db, 'select app.project_file_paths($1) as v', [projectId]),
+      ),
+    );
+    return { paths: row.v };
+  }
+
+  /** Deletes an archived project after the caller repeats its key (see app.delete_project). */
+  async remove(user: AuthUser, projectId: string, confirm: string) {
+    await withPgErrors(
+      this.db.asUser(user, (db) =>
+        db.query('select app.delete_project($1, $2)', [projectId, confirm]),
+      ),
+    );
+    return { deleted: true };
+  }
 }

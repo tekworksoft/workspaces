@@ -1,7 +1,6 @@
 import {
   CalendarRange,
   Columns3,
-  Download,
   Inbox,
   Layers,
   List,
@@ -28,7 +27,7 @@ import { qk } from '@/lib/query';
 import type { Task } from '@/lib/types';
 import { cn, formatDate } from '@/lib/utils';
 import { useAuth } from '../auth/auth-context';
-import { useExportTasks } from '../dashboard/export';
+import { ExportMenu } from '../dashboard/export';
 import { ImportDialog } from '../dashboard/import-dialog';
 import { BacklogView } from '../sprints/backlog-view';
 import { BoardView } from '../tasks/board-view';
@@ -38,6 +37,7 @@ import { QuickAddTask } from '../tasks/quick-add';
 import { useCan, useMembers, useWorkflow, useWorkspace } from '../workspaces/hooks';
 import { BoardSettingsDialog } from './board-settings-dialog';
 import { useProject, useSprints } from './hooks';
+import { ArchivedBanner, ProjectActionsMenu } from './project-actions';
 import { ProjectIcon } from './project-icon';
 
 type View = 'board' | 'list' | 'backlog';
@@ -56,7 +56,6 @@ export function ProjectPage() {
   const canImport = useCan('imports.run');
   const canExport = useCan('exports.run');
   const [importOpen, setImportOpen] = useState(false);
-  const exportTasks = useExportTasks(ws.id);
   const project = useProject(projectId);
   const workflow = useWorkflow(ws.id);
   const members = useMembers(ws.id);
@@ -107,6 +106,7 @@ export function ProjectPage() {
 
   return (
     <div className="flex h-full flex-col">
+      <ArchivedBanner project={p} />
       <header
         className="border-b border-border px-4 pt-4"
         style={{ backgroundImage: `linear-gradient(180deg, ${accent}14, transparent)` }}
@@ -150,18 +150,7 @@ export function ProjectPage() {
                 <Upload aria-hidden /> Import
               </Button>
             ) : null}
-            {canExport ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                loading={exportTasks.isPending}
-                onClick={() => {
-                  exportTasks.mutate(projectId);
-                }}
-              >
-                <Download aria-hidden /> Export
-              </Button>
-            ) : null}
+            {canExport ? <ExportMenu workspaceId={ws.id} projectId={projectId} /> : null}
             {canConfigure ? (
               <Button
                 variant="secondary"
@@ -173,6 +162,7 @@ export function ProjectPage() {
                 <Settings2 aria-hidden /> Board settings
               </Button>
             ) : null}
+            <ProjectActionsMenu project={p} />
           </div>
         </div>
         <nav className="mt-3 flex gap-1" aria-label="Project views">

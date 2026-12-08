@@ -302,6 +302,10 @@ export function safeStorageName(fileName: string): string {
   return cleaned || 'file';
 }
 
+/** File types tasks can be exported to. */
+export const EXPORT_FORMATS = ['csv', 'xlsx', 'pdf', 'docx', 'pptx'] as const;
+export type ExportFormat = (typeof EXPORT_FORMATS)[number];
+
 export const IMPORT_FIELDS = [
   'title',
   'description',
