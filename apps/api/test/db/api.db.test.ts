@@ -554,6 +554,13 @@ describe('HTTP API', () => {
       rows: rows.slice(0, 2),
     });
     expect(ok.body).toMatchObject({ created: 2, dryRun: false });
+    // Calendar dates round-trip as plain YYYY-MM-DD, never as timestamps.
+    const listed = await owner.call('GET', `/workspaces/${ws}/tasks?projectId=${projectId}`);
+    expect(
+      (listed.body as { title: string; dueDate: string | null }[]).find(
+        (t) => t.title === 'Rotate keys',
+      )?.dueDate,
+    ).toBe('2020-01-01');
 
     const res = await fetch(`${api}/v1/workspaces/${ws}/export/tasks?projectId=${projectId}`, {
       headers: { authorization: `Bearer ${await token(owner.id, owner.email)}` },

@@ -14,6 +14,7 @@ export function useProjects(workspaceId: string) {
 export function useProject(projectId: string) {
   return useQuery({
     queryKey: qk.project(projectId),
+    enabled: projectId !== '',
     queryFn: () => api<Project>(`/projects/${projectId}`),
   });
 }

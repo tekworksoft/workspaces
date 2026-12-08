@@ -9,34 +9,61 @@ import {
 } from '@taskforge/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  BookOpen,
   Bot,
+  Bug,
   CircleAlert,
+  FlaskConical,
   Globe,
+  Lightbulb,
+  ListChecks,
+  ListTree,
   Lock,
+  NotebookPen,
+  Paperclip,
   Plus,
+  Route,
+  ScanSearch,
   Send,
   Sparkles,
   Square,
   Trash2,
+  TrendingUp,
+  Wand2,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { NativeSelect, Textarea } from '@/components/ui/input';
 import { Badge, ErrorState } from '@/components/ui/misc';
-import { Spinner } from '@/components/ui/spinner';
+import { Select } from '@/components/ui/select';
+import { Tooltip } from '@/components/ui/tooltip';
 import { ApiError, api, apiStream, errorMessage } from '@/lib/api';
 import { qk } from '@/lib/query';
 import type { AiConversation, AiMessage, TaskDetail, WorkflowConfig } from '@/lib/types';
 import { useUpgrade } from '@/lib/upgrade';
-import { cn } from '@/lib/utils';
 import { useAuth } from '../auth/auth-context';
 import { RichTextView } from '../editor/rich-text-editor';
 import { useInvalidateTask } from '../tasks/hooks';
 import { useResolutionDraft } from '../tasks/resolution-draft';
 import { useEntitlements } from '../workspaces/hooks';
+
+const ACTION_ICONS: Record<AiQuickAction, ReactNode> = {
+  explain: <BookOpen />,
+  how_to_complete: <Route />,
+  implementation_steps: <ListTree />,
+  analyze_attachments: <Paperclip />,
+  generate_subtasks: <ListTree />,
+  generate_checklist: <ListChecks />,
+  find_issues: <Bug />,
+  suggest_solution: <Lightbulb />,
+  generate_test_cases: <FlaskConical />,
+  review_work: <ScanSearch />,
+  write_resolution: <NotebookPen />,
+  summarize_progress: <TrendingUp />,
+  next_step: <Wand2 />,
+};
 
 const PRIMARY_ACTIONS: AiQuickAction[] = [
   'explain',
@@ -331,118 +358,150 @@ export function AiPanel({
   const unavailable = status.data && !status.data.available ? status.data.reasons : null;
   const blocked = live !== null || Boolean(unavailable);
 
+  const convOptions = (conversations.data ?? []).map((c) => ({
+    value: c.id,
+    label: `${c.title ?? new Date(c.createdAt).toLocaleString()}${c.ownerId === user?.id ? '' : ` · ${c.ownerName ?? ''}`}`,
+    icon: c.visibility === 'shared' ? <Globe /> : <Lock />,
+  }));
+  const hasMessages = (messages.data ?? []).length > 0 || live !== null;
+
   return (
     <aside
       aria-label="AI assistant"
-      className="flex h-full flex-col border-l border-border bg-surface"
+      className="flex h-full flex-col border-l border-border bg-surface-raised shadow-[var(--shadow-lift)] xl:shadow-none"
     >
-      <header className="flex items-center gap-2 border-b border-border px-3 py-2">
-        <Bot className="size-5 text-brand-600" aria-hidden />
-        <h2 className="font-semibold">AI assistant</h2>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="ml-auto"
-          aria-label="Close AI assistant"
-          onClick={onClose}
-        >
-          <X aria-hidden />
-        </Button>
+      <header className="relative overflow-hidden bg-gradient-to-br from-brand-600 via-brand-500 to-accent-500 px-4 pt-4 pb-3 text-white">
+        <div
+          className="pointer-events-none absolute -top-10 -right-10 size-32 rounded-full bg-white/15 blur-xl"
+          aria-hidden
+        />
+        <div className="relative flex items-center gap-3">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-white/20 backdrop-blur">
+            <Bot className="size-5" aria-hidden />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="leading-tight font-semibold">AI assistant</h2>
+            <p className="truncate text-xs text-white/80">
+              Knows this task · asks before it changes anything
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Close AI assistant"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-white/80 hover:bg-white/15 hover:text-white"
+          >
+            <X className="size-5" aria-hidden />
+          </button>
+        </div>
+        {summary && summary.limit !== null ? (
+          <div className="relative mt-3">
+            <div className="mb-1 flex justify-between text-[11px] text-white/85">
+              <span>{formatRemaining(summary, 'AI requests')} this month</span>
+            </div>
+            <div
+              className="h-1 overflow-hidden rounded-full bg-white/20"
+              role="progressbar"
+              aria-label="AI requests used"
+              aria-valuenow={summary.used}
+              aria-valuemin={0}
+              aria-valuemax={summary.limit}
+            >
+              <div
+                className="h-full rounded-full bg-white transition-[width]"
+                style={{
+                  width: `${Math.min(100, (summary.used / Math.max(summary.limit, 1)) * 100)}%`,
+                }}
+              />
+            </div>
+          </div>
+        ) : null}
       </header>
 
-      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-        <label htmlFor="ai-conversation" className="sr-only">
-          Conversation
-        </label>
-        <NativeSelect
-          id="ai-conversation"
-          className="h-8 flex-1 text-xs"
-          value={activeId ?? ''}
-          disabled={live !== null}
-          onChange={(e) => {
-            setConversationId(e.target.value || null);
-          }}
-        >
-          {(conversations.data ?? []).length === 0 ? (
-            <option value="">New conversation</option>
-          ) : null}
-          {(conversations.data ?? []).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.visibility === 'shared' ? '🌐 ' : '🔒 '}
-              {c.title ?? new Date(c.createdAt).toLocaleString()}{' '}
-              {c.ownerId === user?.id ? '' : `· ${c.ownerName ?? ''}`}
-            </option>
-          ))}
-        </NativeSelect>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Start a new conversation"
-          disabled={live !== null}
-          onClick={() => {
-            void createConversation().catch((err: unknown) => toast.error(errorMessage(err)));
-          }}
-        >
-          <Plus aria-hidden />
-        </Button>
+      <div className="flex items-center gap-1.5 border-b border-border px-3 py-2">
+        <div className="min-w-0 flex-1">
+          {convOptions.length > 0 ? (
+            <Select
+              label="Conversation"
+              size="sm"
+              value={activeId ?? ''}
+              disabled={live !== null}
+              options={convOptions}
+              onChange={(v) => {
+                setConversationId(v || null);
+              }}
+            />
+          ) : (
+            <span className="px-1 text-sm text-fg-muted">New conversation</span>
+          )}
+        </div>
+        <Tooltip content="New conversation">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Start a new conversation"
+            disabled={live !== null}
+            onClick={() => {
+              void createConversation().catch((err: unknown) => toast.error(errorMessage(err)));
+            }}
+          >
+            <Plus aria-hidden />
+          </Button>
+        </Tooltip>
         {active && own ? (
           <>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={
+            <Tooltip
+              content={
                 active.visibility === 'shared'
-                  ? 'Make private'
-                  : 'Share with people who can see this task'
+                  ? 'Shared with the team · click to make private'
+                  : 'Private · click to share with the team'
               }
-              title={
-                active.visibility === 'shared'
-                  ? 'Shared with the team — click to make private'
-                  : 'Private — click to share'
-              }
-              onClick={() => {
-                updateConversation.mutate({
-                  id: active.id,
-                  body: { visibility: active.visibility === 'shared' ? 'private' : 'shared' },
-                });
-              }}
             >
-              {active.visibility === 'shared' ? <Globe aria-hidden /> : <Lock aria-hidden />}
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Delete conversation"
-              onClick={() => {
-                if (window.confirm('Delete this conversation?'))
-                  updateConversation.mutate({ id: active.id, body: { deleted: true } });
-              }}
-            >
-              <Trash2 aria-hidden />
-            </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={
+                  active.visibility === 'shared'
+                    ? 'Make private'
+                    : 'Share with people who can see this task'
+                }
+                onClick={() => {
+                  updateConversation.mutate({
+                    id: active.id,
+                    body: { visibility: active.visibility === 'shared' ? 'private' : 'shared' },
+                  });
+                }}
+              >
+                {active.visibility === 'shared' ? <Globe aria-hidden /> : <Lock aria-hidden />}
+              </Button>
+            </Tooltip>
+            <Tooltip content="Delete conversation">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Delete conversation"
+                onClick={() => {
+                  if (window.confirm('Delete this conversation?'))
+                    updateConversation.mutate({ id: active.id, body: { deleted: true } });
+                }}
+              >
+                <Trash2 aria-hidden />
+              </Button>
+            </Tooltip>
           </>
         ) : null}
       </div>
-      {!activeId ? (
-        <label className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-xs text-fg-muted">
-          <input
-            type="checkbox"
-            checked={newShared}
-            onChange={(e) => {
-              setNewShared(e.target.checked);
-            }}
-          />
-          Share the new conversation with people who can see this task
-        </label>
-      ) : null}
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3" aria-live="polite">
+      <div
+        className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-surface px-4 py-4"
+        aria-live="polite"
+      >
         {unavailable ? (
           <div
             role="alert"
-            className="rounded-lg border border-warning/60 bg-warning/10 p-3 text-sm"
+            className="animate-fade-in rounded-2xl border border-warning/50 bg-warning/10 p-4 text-sm"
           >
-            <p className="mb-1 flex items-center gap-1.5 font-medium">
+            <p className="mb-1.5 flex items-center gap-1.5 font-semibold">
               <CircleAlert className="size-4 text-warning" aria-hidden /> AI isn’t available right
               now
             </p>
@@ -454,99 +513,171 @@ export function AiPanel({
           </div>
         ) : null}
         {messages.error ? <ErrorState error={errorMessage(messages.error)} /> : null}
-        {(messages.data ?? []).length === 0 && !live ? (
-          <div className="space-y-2 text-sm text-fg-muted">
-            <p>
-              Ask about this task. The assistant sees only what you can see, and it never changes
-              anything without your confirmation.
-            </p>
+
+        {!hasMessages ? (
+          <div className="animate-fade-up space-y-4 pt-2">
+            <div className="text-center">
+              <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 to-accent-500 text-white shadow-[var(--shadow-glow)]">
+                <Sparkles className="size-6" aria-hidden />
+              </span>
+              <p className="mt-3 font-semibold">How can I help with this task?</p>
+              <p className="mt-1 text-sm text-fg-muted">
+                I can see only what you can see, and I never change anything without your
+                confirmation.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {PRIMARY_ACTIONS.map((a) => (
+                <button
+                  key={a}
+                  type="button"
+                  disabled={blocked}
+                  onClick={() => void send({ quickAction: a })}
+                  className="group flex flex-col items-start gap-1.5 rounded-xl border border-border bg-surface-raised p-3 text-left text-xs font-medium shadow-xs transition-all hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-[var(--shadow-soft)] disabled:pointer-events-none disabled:opacity-50"
+                >
+                  <span className="text-brand-600 transition-transform group-hover:scale-110 [&_svg]:size-4">
+                    {ACTION_ICONS[a]}
+                  </span>
+                  {AI_QUICK_ACTION_LABELS[a]}
+                </button>
+              ))}
+            </div>
+            {!activeId ? (
+              <label className="flex items-center gap-2 text-xs text-fg-muted">
+                <input
+                  type="checkbox"
+                  checked={newShared}
+                  onChange={(e) => {
+                    setNewShared(e.target.checked);
+                  }}
+                />
+                Share this conversation with people who can see the task
+              </label>
+            ) : null}
           </div>
         ) : null}
+
         {(messages.data ?? []).map((m) =>
           m.role === 'user' ? (
-            <div
-              key={m.id}
-              className="ml-6 rounded-lg bg-brand-600 px-3 py-2 text-sm whitespace-pre-wrap text-white"
-            >
-              {m.quickAction ? AI_QUICK_ACTION_LABELS[m.quickAction as AiQuickAction] : m.content}
+            <div key={m.id} className="flex animate-fade-in justify-end">
+              <div className="max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-brand-500 to-brand-600 px-3.5 py-2 text-sm whitespace-pre-wrap text-white shadow-sm">
+                {m.quickAction ? (
+                  <span className="flex items-center gap-1.5 [&_svg]:size-3.5">
+                    {ACTION_ICONS[m.quickAction as AiQuickAction]}
+                    {AI_QUICK_ACTION_LABELS[m.quickAction as AiQuickAction]}
+                  </span>
+                ) : (
+                  m.content
+                )}
+              </div>
             </div>
           ) : (
-            <div key={m.id} className="space-y-2">
-              {m.content ? <Markdown text={m.content} /> : null}
-              {m.status === 'failed' ? (
-                <p className="text-sm text-danger">
-                  This reply failed. You were not charged for it.
-                </p>
-              ) : null}
-              {m.status === 'cancelled' ? <p className="text-xs text-fg-muted">Stopped.</p> : null}
-              {m.suggestions.map((s, i) => (
-                <SuggestionCard
-                  key={i}
-                  s={s}
-                  messageId={m.id}
-                  task={task}
-                  config={config}
-                  onOpenResolution={onOpenResolution}
-                />
-              ))}
+            <div key={m.id} className="flex animate-fade-in gap-2.5">
+              <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-accent-500 text-white">
+                <Bot className="size-4" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1 space-y-2">
+                {m.content ? (
+                  <div className="rounded-2xl rounded-tl-md border border-border bg-surface-raised px-3.5 py-2.5 shadow-xs">
+                    <Markdown text={m.content} />
+                  </div>
+                ) : null}
+                {m.status === 'failed' ? (
+                  <p className="flex items-center gap-1.5 rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">
+                    <CircleAlert className="size-4 shrink-0" aria-hidden /> This reply failed. You
+                    were not charged for it.
+                  </p>
+                ) : null}
+                {m.status === 'cancelled' ? (
+                  <p className="text-xs text-fg-muted">Stopped.</p>
+                ) : null}
+                {m.suggestions.map((sg, i) => (
+                  <SuggestionCard
+                    key={i}
+                    s={sg}
+                    messageId={m.id}
+                    task={task}
+                    config={config}
+                    onOpenResolution={onOpenResolution}
+                  />
+                ))}
+              </div>
             </div>
           ),
         )}
         {live ? (
           <>
-            <div className="ml-6 rounded-lg bg-brand-600 px-3 py-2 text-sm whitespace-pre-wrap text-white">
-              {live.pendingUser}
+            <div className="flex animate-fade-in justify-end">
+              <div className="max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-brand-500 to-brand-600 px-3.5 py-2 text-sm whitespace-pre-wrap text-white">
+                {live.pendingUser}
+              </div>
             </div>
-            <div>
-              {live.text ? (
-                <Markdown text={live.text.replace(/```taskforge-suggestion[\s\S]*$/, '')} />
-              ) : (
-                <Spinner label="Thinking…" />
-              )}
+            <div className="flex gap-2.5">
+              <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-accent-500 text-white">
+                <Bot className="size-4" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1 rounded-2xl rounded-tl-md border border-border bg-surface-raised px-3.5 py-2.5 shadow-xs">
+                {live.text ? (
+                  <Markdown text={live.text.replace(/```taskforge-suggestion[\s\S]*$/, '')} />
+                ) : (
+                  <span className="flex items-center gap-1 py-1" aria-label="Thinking">
+                    {[0, 150, 300].map((d) => (
+                      <span
+                        key={d}
+                        className="size-2 animate-bounce rounded-full bg-brand-400"
+                        style={{ animationDelay: `${d}ms` }}
+                      />
+                    ))}
+                  </span>
+                )}
+              </div>
             </div>
           </>
         ) : null}
         <div ref={bottomRef} />
       </div>
 
-      <div className="space-y-2 border-t border-border p-3">
-        <div className="flex flex-wrap gap-1">
-          {PRIMARY_ACTIONS.map((a) => (
-            <button
-              key={a}
-              type="button"
-              disabled={blocked}
-              onClick={() => void send({ quickAction: a })}
-              className="rounded-full border border-border px-2 py-0.5 text-xs hover:bg-surface-muted disabled:opacity-50"
-            >
-              {AI_QUICK_ACTION_LABELS[a]}
-            </button>
-          ))}
-          <label htmlFor="ai-more" className="sr-only">
-            More quick actions
-          </label>
-          <select
-            id="ai-more"
-            className="rounded-full border border-border bg-surface px-2 py-0.5 text-xs"
-            value=""
-            disabled={blocked}
-            onChange={(e) => {
-              const value = e.target.value as AiQuickAction;
-              if (AI_QUICK_ACTIONS.includes(value)) void send({ quickAction: value });
-            }}
-          >
-            <option value="">More…</option>
-            {AI_QUICK_ACTIONS.filter(
-              (a) => !PRIMARY_ACTIONS.includes(a) && a !== 'analyze_attachments',
-            ).map((a) => (
-              <option key={a} value={a}>
+      <div className="space-y-2 border-t border-border bg-surface-raised p-3">
+        {hasMessages ? (
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+            {PRIMARY_ACTIONS.map((a) => (
+              <button
+                key={a}
+                type="button"
+                disabled={blocked}
+                onClick={() => void send({ quickAction: a })}
+                className="flex shrink-0 items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 text-xs whitespace-nowrap transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 disabled:opacity-50 dark:hover:bg-brand-500/15 dark:hover:text-brand-100 [&_svg]:size-3.5"
+              >
+                {ACTION_ICONS[a]}
                 {AI_QUICK_ACTION_LABELS[a]}
-              </option>
+              </button>
             ))}
-          </select>
+          </div>
+        ) : null}
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <Select
+              label="More quick actions"
+              size="sm"
+              value=""
+              placeholder="More actions…"
+              disabled={blocked}
+              options={AI_QUICK_ACTIONS.filter(
+                (a) => !PRIMARY_ACTIONS.includes(a) && a !== 'analyze_attachments',
+              ).map((a) => ({
+                value: a,
+                label: AI_QUICK_ACTION_LABELS[a],
+                icon: ACTION_ICONS[a],
+              }))}
+              onChange={(v) => {
+                const value = v as AiQuickAction;
+                if (AI_QUICK_ACTIONS.includes(value)) void send({ quickAction: value });
+              }}
+            />
+          </div>
         </div>
         <form
-          className="flex items-end gap-2"
+          className="flex items-end gap-2 rounded-2xl border border-border bg-surface p-1.5 shadow-xs transition-[border-color,box-shadow] focus-within:border-brand-500 focus-within:ring-4 focus-within:ring-brand-500/15"
           onSubmit={(e) => {
             e.preventDefault();
             if (input.trim()) void send({ content: input.trim() });
@@ -555,11 +686,11 @@ export function AiPanel({
           <label htmlFor="ai-input" className="sr-only">
             Message the AI assistant
           </label>
-          <Textarea
+          <textarea
             id="ai-input"
             disabled={Boolean(unavailable)}
-            className="max-h-40 min-h-10 flex-1 resize-none"
-            rows={2}
+            className="field-sizing-content max-h-40 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm outline-none placeholder:text-fg-muted disabled:opacity-60"
+            rows={1}
             placeholder="Ask anything about this task…"
             value={input}
             maxLength={8000}
@@ -577,6 +708,7 @@ export function AiPanel({
             <Button
               variant="secondary"
               size="icon"
+              className="rounded-xl"
               aria-label="Stop generating"
               onClick={() => {
                 abortRef.current?.abort();
@@ -585,16 +717,20 @@ export function AiPanel({
               <Square aria-hidden />
             </Button>
           ) : (
-            <Button type="submit" size="icon" aria-label="Send" disabled={!input.trim() || blocked}>
+            <Button
+              type="submit"
+              size="icon"
+              className="rounded-xl"
+              aria-label="Send"
+              disabled={!input.trim() || blocked}
+            >
               <Send aria-hidden />
             </Button>
           )}
         </form>
-        {summary ? (
-          <p className={cn('text-xs', summary.remaining === 0 ? 'text-danger' : 'text-fg-muted')}>
-            {formatRemaining(summary, 'AI requests')} this month
-          </p>
-        ) : null}
+        <p className="text-center text-[11px] text-fg-muted">
+          Enter to send · Shift+Enter for a new line
+        </p>
       </div>
     </aside>
   );
