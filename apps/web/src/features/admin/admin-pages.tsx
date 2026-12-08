@@ -15,6 +15,8 @@ import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { BarList, ChartCard, StatTile, TrendChart } from '@/components/charts';
 import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker';
+import { todayIso } from '@/lib/dates';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, NativeSelect, Textarea } from '@/components/ui/input';
 import { Badge, Card, ErrorState } from '@/components/ui/misc';
@@ -366,12 +368,13 @@ function ChangePlanDialog({
         </Field>
         <Field label="Paid until" hint="Leave empty for one month from today.">
           {(p) => (
-            <Input
-              {...p}
-              type="date"
-              value={periodEnd}
-              onChange={(e) => {
-                setPeriodEnd(e.target.value);
+            <DatePicker
+              id={p.id}
+              label="Paid until"
+              value={periodEnd || null}
+              min={todayIso()}
+              onChange={(v) => {
+                setPeriodEnd(v ?? '');
               }}
             />
           )}

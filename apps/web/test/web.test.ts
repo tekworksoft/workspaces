@@ -76,3 +76,18 @@ describe('import column matching', () => {
     expect(autoMap(['ID', 'Title', 'Project', 'Status', 'Assignees']).title).toBe(1);
   });
 });
+
+describe('date helpers', () => {
+  it('does month arithmetic without time-zone drift', async () => {
+    const { addDaysIso, addMonthsIso, monthGrid, relativeDay } = await import('../src/lib/dates');
+    expect(addDaysIso('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addMonthsIso('2026-01-31', 1)).toBe('2026-02-28');
+    const grid = monthGrid('2026-12-15', 1);
+    expect(grid).toHaveLength(42);
+    expect(grid[0]).toBe('2026-11-30'); // December 2026 starts on a Tuesday; weeks start Monday
+    expect(grid).toContain('2026-12-31');
+    expect(relativeDay('2026-12-09', '2026-12-08')).toBe('Tomorrow');
+    expect(relativeDay('2026-12-05', '2026-12-08')).toBe('3 days ago');
+    expect(relativeDay('2027-02-01', '2026-12-08')).toBeNull();
+  });
+});
