@@ -128,3 +128,23 @@ describe('schemas', () => {
     expect(updateTaskSchema.safeParse({ title: 'x' }).success).toBe(false);
   });
 });
+
+describe('parseCsv', () => {
+  it('handles quotes, escaped quotes, embedded newlines and BOM', async () => {
+    const { parseCsv } = await import('../src/utils/csv.js');
+    const rows = parseCsv('\uFEFFtitle,notes\r\n"Fix ""login""","line 1\nline 2"\nPlain,\n\n');
+    expect(rows).toEqual([
+      ['title', 'notes'],
+      ['Fix "login"', 'line 1\nline 2'],
+      ['Plain', ''],
+    ]);
+  });
+  it('round-trips with toCsv and keeps formulas neutralized', async () => {
+    const { parseCsv, toCsv } = await import('../src/utils/csv.js');
+    const csv = toCsv(['a', 'b'], [['=SUM(A1)', 'x,y']]);
+    expect(parseCsv(csv)).toEqual([
+      ['a', 'b'],
+      ["'=SUM(A1)", 'x,y'],
+    ]);
+  });
+});

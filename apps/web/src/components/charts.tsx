@@ -187,7 +187,7 @@ export function TrendChart({
             {series.map((s) => (
               <Line
                 key={s.key}
-                type="monotone"
+                type="linear"
                 dataKey={s.key}
                 name={s.label}
                 stroke={`var(--series-${s.slot})`}

@@ -4,6 +4,7 @@ import {
   CreditCard,
   FolderKanban,
   Home,
+  LayoutDashboard,
   LogOut,
   Menu as MenuIcon,
   Monitor,
@@ -103,6 +104,9 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
       <div className="space-y-0.5" onClick={onNavigate}>
         <NavLink to={base} end className={navClass}>
           <Home aria-hidden /> Home
+        </NavLink>
+        <NavLink to={`${base}/dashboard`} className={navClass}>
+          <LayoutDashboard aria-hidden /> Dashboard
         </NavLink>
         <NavLink to={`${base}/projects`} end className={navClass}>
           <FolderKanban aria-hidden /> Projects

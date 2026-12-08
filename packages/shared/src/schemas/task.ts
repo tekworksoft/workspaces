@@ -301,3 +301,40 @@ export function safeStorageName(fileName: string): string {
     .slice(-120);
   return cleaned || 'file';
 }
+
+export const IMPORT_FIELDS = [
+  'title',
+  'description',
+  'status',
+  'priority',
+  'type',
+  'assigneeEmail',
+  'dueDate',
+  'startDate',
+  'storyPoints',
+  'estimateHours',
+  'labels',
+] as const;
+export type ImportField = (typeof IMPORT_FIELDS)[number];
+
+export const importTaskRowSchema = z.object({
+  title: z.string().trim().min(1, 'Title is required').max(500),
+  description: z.string().max(50_000).optional(),
+  status: z.string().trim().max(60).optional(),
+  priority: z.string().trim().max(60).optional(),
+  type: z.string().trim().max(60).optional(),
+  assigneeEmail: z.string().trim().max(254).optional(),
+  dueDate: isoDate.optional(),
+  startDate: isoDate.optional(),
+  storyPoints: z.number().min(0).max(1000).optional(),
+  estimateHours: z.number().min(0).max(100_000).optional(),
+  labels: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
+});
+export type ImportTaskRow = z.infer<typeof importTaskRowSchema>;
+
+export const importTasksSchema = z.object({
+  projectId: uuid,
+  /** Validate and report problems without creating anything or using quota. */
+  dryRun: z.boolean().default(false),
+  rows: z.array(z.unknown()).min(1).max(10_000),
+});

@@ -1,4 +1,14 @@
-import { CalendarRange, Columns3, List, Lock, Search, Settings2, Timer } from 'lucide-react';
+import {
+  CalendarRange,
+  Columns3,
+  Download,
+  List,
+  Lock,
+  Search,
+  Settings2,
+  Timer,
+  Upload,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -11,6 +21,8 @@ import { qk } from '@/lib/query';
 import type { Task } from '@/lib/types';
 import { cn, formatDate } from '@/lib/utils';
 import { useAuth } from '../auth/auth-context';
+import { useExportTasks } from '../dashboard/export';
+import { ImportDialog } from '../dashboard/import-dialog';
 import { BacklogView } from '../sprints/backlog-view';
 import { BoardView } from '../tasks/board-view';
 import { useTasks } from '../tasks/hooks';
@@ -34,6 +46,10 @@ export function ProjectPage() {
   const debouncedSearch = useDebounced(search, 300);
   const canCreate = useCan('tasks.create');
   const canConfigure = useCan('projects.update');
+  const canImport = useCan('imports.run');
+  const canExport = useCan('exports.run');
+  const [importOpen, setImportOpen] = useState(false);
+  const exportTasks = useExportTasks(ws.id);
   const project = useProject(projectId);
   const workflow = useWorkflow(ws.id);
   const members = useMembers(ws.id);
@@ -115,18 +131,42 @@ export function ProjectPage() {
               ) : null}
             </p>
           </div>
-          {canConfigure ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              className="ml-auto"
-              onClick={() => {
-                setSettingsOpen(true);
-              }}
-            >
-              <Settings2 aria-hidden /> Board settings
-            </Button>
-          ) : null}
+          <div className="ml-auto flex flex-wrap gap-2">
+            {canImport ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setImportOpen(true);
+                }}
+              >
+                <Upload aria-hidden /> Import
+              </Button>
+            ) : null}
+            {canExport ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={exportTasks.isPending}
+                onClick={() => {
+                  exportTasks.mutate(projectId);
+                }}
+              >
+                <Download aria-hidden /> Export
+              </Button>
+            ) : null}
+            {canConfigure ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setSettingsOpen(true);
+                }}
+              >
+                <Settings2 aria-hidden /> Board settings
+              </Button>
+            ) : null}
+          </div>
         </div>
         <nav className="mt-3 flex gap-1" aria-label="Project views">
           {views.map(([value, label, Icon]) => (
@@ -273,6 +313,15 @@ export function ProjectPage() {
           </div>
         </>
       )}
+      {importOpen ? (
+        <ImportDialog
+          workspaceId={ws.id}
+          projectId={p.id}
+          projectName={p.name}
+          open
+          onOpenChange={setImportOpen}
+        />
+      ) : null}
       {settingsOpen ? (
         <BoardSettingsDialog
           project={p}

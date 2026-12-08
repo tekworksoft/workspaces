@@ -116,6 +116,13 @@ export const router = createBrowserRouter([
               { index: true, element: <HomePage /> },
               { path: 'projects', element: <ProjectsPage /> },
               {
+                path: 'dashboard',
+                lazy: () =>
+                  import('@/features/dashboard/dashboard-page').then((m) => ({
+                    Component: m.DashboardPage,
+                  })),
+              },
+              {
                 path: 'projects/:projectId',
                 lazy: () =>
                   import('@/features/projects/project-page').then((m) => ({
