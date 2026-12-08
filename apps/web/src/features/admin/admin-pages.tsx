@@ -4,16 +4,25 @@ import {
   ArrowLeft,
   Bot,
   Building2,
+  CalendarDays,
   CheckSquare,
+  Clock,
+  CreditCard,
   FolderKanban,
+  LayoutDashboard,
+  ScrollText,
   Search,
+  ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Users,
+  type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { BarList, ChartCard, StatTile, TrendChart } from '@/components/charts';
+import { WorkspaceBadge } from '@/components/brand';
 import { DataTable } from '@/components/data-table';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -26,7 +35,7 @@ import { api, errorMessage } from '@/lib/api';
 import { useDebounced } from '@/lib/hooks';
 import { roleLabel } from '@/lib/labels';
 import { formatBytes, planName } from '@/lib/plans';
-import { formatDate, timeAgo } from '@/lib/utils';
+import { cn, formatDate, timeAgo } from '@/lib/utils';
 import { useAuth } from '../auth/auth-context';
 import {
   adminKeys,
@@ -36,18 +45,10 @@ import {
   type AdminWorkspaceDetail,
   type AdminWorkspaceRow,
 } from './hooks';
+import { AdminHeader, AuditDetails, eventKind, EventPill, PlanBadge, StatusDot } from './admin-ui';
 
 /** Admin lists load this many matching rows; the table sorts and pages them. */
 const PAGE = 200;
-
-function PageHeader({ title, subtitle }: { title: string; subtitle?: string }) {
-  return (
-    <div className="mb-5">
-      <h1 className="text-2xl font-semibold">{title}</h1>
-      {subtitle ? <p className="text-sm text-fg-muted">{subtitle}</p> : null}
-    </div>
-  );
-}
 
 function shortDay(iso: string): string {
   return new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, {
@@ -81,11 +82,19 @@ export function AdminOverviewPage() {
   }));
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-6">
-      <PageHeader
+      <AdminHeader
+        icon={LayoutDashboard}
         title="Platform overview"
         subtitle="Everything across all workspaces on this installation."
+        actions={
+          <Button asChild variant="secondary">
+            <Link to="/admin/workspaces">
+              <Building2 aria-hidden /> All workspaces
+            </Link>
+          </Button>
+        }
       />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile
           icon={<Building2 />}
           label="Workspaces"
@@ -94,18 +103,21 @@ export function AdminOverviewPage() {
         />
         <StatTile
           icon={<Users />}
+          accent="sky"
           label="Users"
           value={o.users}
           hint={`${o.newUsers30d} new in 30 days`}
         />
         <StatTile
           icon={<CheckSquare />}
+          accent="emerald"
           label="Tasks"
           value={o.tasks}
           hint={`${o.projects.toLocaleString()} projects`}
         />
         <StatTile
           icon={<Bot />}
+          accent="violet"
           label="AI requests (30 days)"
           value={o.aiRequests30d}
           hint={`Provider cost $${(o.aiCostMicros30d / 1_000_000).toFixed(2)}`}
@@ -191,11 +203,13 @@ export function AdminWorkspacesPage() {
       ),
   });
   return (
-    <div className="mx-auto max-w-7xl p-6">
-      <PageHeader
+    <div className="mx-auto max-w-7xl p-6 lg:p-8">
+      <AdminHeader
+        icon={Building2}
         title="Workspaces"
         subtitle="Every workspace on the platform. Open one to change its plan or suspend it."
       />
+      {q.data ? <PlanSummary items={q.data.items} total={q.data.total} /> : null}
       {q.error ? <ErrorState error={errorMessage(q.error)} /> : null}
       {q.data ? (
         <DataTable
@@ -224,11 +238,19 @@ export function AdminWorkspacesPage() {
               enableHiding: false,
               meta: { label: 'Workspace' },
               cell: ({ row }) => (
-                <Link to={`/admin/workspaces/${row.original.id}`} className="group block">
-                  <span className="font-medium group-hover:text-brand-700 group-hover:underline">
-                    {row.original.name}
+                <Link
+                  to={`/admin/workspaces/${row.original.id}`}
+                  className="group flex items-center gap-3"
+                >
+                  <WorkspaceBadge name={row.original.name} size="sm" />
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold group-hover:text-brand-700 dark:group-hover:text-brand-100">
+                      {row.original.name}
+                    </span>
+                    <span className="block truncate text-xs text-fg-muted">
+                      /{row.original.slug}
+                    </span>
                   </span>
-                  <span className="block text-xs text-fg-muted">/{row.original.slug}</span>
                 </Link>
               ),
             },
@@ -238,9 +260,14 @@ export function AdminWorkspacesPage() {
               accessorFn: (w) => `${w.ownerName} ${w.ownerEmail}`,
               meta: { label: 'Owner' },
               cell: ({ row }) => (
-                <span>
-                  <span className="block">{row.original.ownerName}</span>
-                  <span className="block text-xs text-fg-muted">{row.original.ownerEmail}</span>
+                <span className="flex items-center gap-2.5">
+                  <Avatar name={row.original.ownerName} size={28} />
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{row.original.ownerName}</span>
+                    <span className="block truncate text-xs text-fg-muted">
+                      {row.original.ownerEmail}
+                    </span>
+                  </span>
                 </span>
               ),
             },
@@ -249,20 +276,21 @@ export function AdminWorkspacesPage() {
               header: 'Plan',
               accessorKey: 'planCode',
               meta: { label: 'Plan' },
-              cell: ({ row }) => (
-                <span className="flex flex-wrap gap-1">
-                  <Badge>{planName(row.original.planCode)}</Badge>
-                  {row.original.status === 'suspended' ? (
-                    <Badge className="border-danger/40 text-danger">Suspended</Badge>
-                  ) : null}
-                </span>
-              ),
+              cell: ({ row }) => <PlanBadge code={row.original.planCode} />,
+            },
+            {
+              id: 'status',
+              header: 'Status',
+              accessorKey: 'status',
+              meta: { label: 'Status' },
+              cell: ({ row }) => <StatusDot status={row.original.status} />,
             },
             {
               id: 'members',
               header: 'Members',
               accessorKey: 'members',
               meta: { label: 'Members', align: 'right' },
+              cell: ({ row }) => <CountChip icon={Users} value={row.original.members} />,
             },
             {
               id: 'pending',
@@ -275,18 +303,21 @@ export function AdminWorkspacesPage() {
               header: 'Projects',
               accessorKey: 'projects',
               meta: { label: 'Projects', align: 'right' },
+              cell: ({ row }) => <CountChip icon={FolderKanban} value={row.original.projects} />,
             },
             {
               id: 'tasks',
               header: 'Tasks',
               accessorKey: 'tasks',
               meta: { label: 'Tasks', align: 'right' },
+              cell: ({ row }) => <CountChip icon={CheckSquare} value={row.original.tasks} />,
             },
             {
               id: 'ai',
               header: 'AI this month',
               accessorKey: 'aiUsed',
               meta: { label: 'AI requests this month', align: 'right' },
+              cell: ({ row }) => <CountChip icon={Sparkles} value={row.original.aiUsed} />,
             },
             {
               id: 'created',
@@ -501,72 +532,103 @@ export function AdminWorkspacePage() {
       </div>
     );
   const ws = q.data;
-  const limit = (k: string) => {
-    const v = ws.entitlements[k];
-    return v === null ? '∞' : typeof v === 'number' ? v.toLocaleString() : '—';
-  };
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-6">
+    <div className="mx-auto max-w-6xl space-y-6 p-6 lg:p-8">
       <Link
         to="/admin/workspaces"
-        className="flex items-center gap-1 text-sm text-fg-muted hover:text-fg"
+        className="inline-flex items-center gap-1 text-sm text-fg-muted transition hover:text-fg"
       >
         <ArrowLeft className="size-4" aria-hidden /> All workspaces
       </Link>
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="flex-1">
-          <h1 className="flex items-center gap-2 text-2xl font-semibold">
-            {ws.name}
-            <Badge>{planName(ws.subscription.planCode)}</Badge>
-            {ws.status === 'suspended' ? (
-              <Badge className="border-danger/40 text-danger">Suspended</Badge>
-            ) : null}
-          </h1>
-          <p className="text-sm text-fg-muted">
-            /{ws.slug} · owner {ws.owner.name} ({ws.owner.email}) · created{' '}
-            {formatDate(ws.createdAt)}
-          </p>
-        </div>
-        <Button
-          onClick={() => {
-            setPlanOpen(true);
-          }}
-        >
-          Change plan
-        </Button>
-        <Button
-          variant={ws.status === 'active' ? 'danger' : 'secondary'}
-          onClick={() => {
-            setStatusOpen(true);
-          }}
-        >
-          {ws.status === 'active' ? 'Suspend' : 'Reactivate'}
-        </Button>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatTile label="Seats used" value={`${ws.seats} / ${limit('maxMembers')}`} />
-        <StatTile label="Projects" value={`${ws.usage.projects} / ${limit('maxProjects')}`} />
-        <StatTile
-          label="Tasks"
-          value={ws.usage.tasks}
-          hint={`Active-task limit ${limit('maxActiveTasks')}`}
+      <div className="relative animate-fade-up overflow-hidden rounded-3xl bg-gradient-to-br from-brand-700 via-brand-600 to-accent-600 p-6 text-white shadow-[var(--shadow-lift)] sm:p-8">
+        <div aria-hidden className="bg-grid absolute inset-0 opacity-20" />
+        <div
+          aria-hidden
+          className="absolute -top-20 -right-20 size-64 rounded-full bg-white/10 blur-3xl"
         />
-        <StatTile
+        <div className="relative flex flex-wrap items-center gap-5">
+          <WorkspaceBadge name={ws.name} size="lg" className="ring-4 ring-white/25" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{ws.name}</h1>
+              <PlanBadge code={ws.subscription.planCode} />
+              {ws.status === 'suspended' ? (
+                <span className="rounded-full bg-danger px-2.5 py-0.5 text-xs font-semibold">
+                  Suspended
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-1 text-sm text-white/75">
+              /{ws.slug} · created {formatDate(ws.createdAt)}
+            </p>
+            <p className="mt-3 flex items-center gap-2 text-sm">
+              <Avatar name={ws.owner.name} size={24} />
+              <span>
+                Owned by <span className="font-semibold">{ws.owner.name}</span>{' '}
+                <span className="text-white/70">({ws.owner.email})</span>
+              </span>
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              className="bg-white text-brand-700 shadow-sm hover:bg-white/90"
+              onClick={() => {
+                setPlanOpen(true);
+              }}
+            >
+              <CreditCard aria-hidden /> Change plan
+            </Button>
+            <Button
+              variant={ws.status === 'active' ? 'danger' : 'secondary'}
+              onClick={() => {
+                setStatusOpen(true);
+              }}
+            >
+              <ShieldAlert aria-hidden /> {ws.status === 'active' ? 'Suspend' : 'Reactivate'}
+            </Button>
+          </div>
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <UsageTile
+          icon={Users}
+          label="Seats used"
+          used={ws.seats}
+          limit={ws.entitlements.maxMembers}
+        />
+        <UsageTile
+          icon={FolderKanban}
+          label="Projects"
+          used={ws.usage.projects}
+          limit={ws.entitlements.maxProjects}
+        />
+        <UsageTile
+          icon={CheckSquare}
+          label="Tasks"
+          used={ws.usage.tasks}
+          limit={ws.entitlements.maxActiveTasks}
+          note="Limit counts active tasks"
+        />
+        <UsageTile
+          icon={Sparkles}
           label="AI requests this month"
-          value={`${ws.usage.aiRequests} / ${limit('aiRequestsPerMonth')}`}
+          used={ws.usage.aiRequests}
+          limit={ws.entitlements.aiRequestsPerMonth}
         />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="p-0">
-          <h2 className="border-b border-border px-4 py-3 text-sm font-semibold">
-            Members ({ws.members.length})
+        <Card className="overflow-hidden p-0">
+          <h2 className="flex items-center gap-2 border-b border-border px-5 py-3.5 text-sm font-semibold">
+            <Users className="size-4 text-brand-600" aria-hidden /> Members
+            <span className="rounded-full bg-surface-muted px-2 text-xs">{ws.members.length}</span>
           </h2>
           <ul className="max-h-80 overflow-y-auto">
             {ws.members.map((m) => (
               <li
                 key={m.userId}
-                className="flex items-center gap-2 border-b border-border px-4 py-2 text-sm last:border-0"
+                className="flex items-center gap-3 border-b border-border px-5 py-2.5 text-sm transition-colors last:border-0 hover:bg-surface-muted/60"
               >
+                <Avatar name={m.name} size={30} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{m.name}</span>
                   <span className="block truncate text-xs text-fg-muted">{m.email}</span>
@@ -576,17 +638,20 @@ export function AdminWorkspacePage() {
             ))}
           </ul>
         </Card>
-        <Card className="p-0">
-          <h2 className="border-b border-border px-4 py-3 text-sm font-semibold">
-            Projects ({ws.projects.length})
+        <Card className="overflow-hidden p-0">
+          <h2 className="flex items-center gap-2 border-b border-border px-5 py-3.5 text-sm font-semibold">
+            <FolderKanban className="size-4 text-brand-600" aria-hidden /> Projects
+            <span className="rounded-full bg-surface-muted px-2 text-xs">{ws.projects.length}</span>
           </h2>
           <ul className="max-h-80 overflow-y-auto">
             {ws.projects.map((p) => (
               <li
                 key={p.id}
-                className="flex items-center gap-2 border-b border-border px-4 py-2 text-sm last:border-0"
+                className="flex items-center gap-3 border-b border-border px-5 py-2.5 text-sm transition-colors last:border-0 hover:bg-surface-muted/60"
               >
-                <FolderKanban className="size-4 text-fg-muted" aria-hidden />
+                <span className="flex size-7 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/15">
+                  <FolderKanban className="size-4" aria-hidden />
+                </span>
                 <span className="flex-1">{p.name}</span>
                 <span className="font-mono text-xs text-fg-muted">{p.key}</span>
                 <span className="w-20 text-right text-xs text-fg-muted">{p.tasks} tasks</span>
@@ -599,11 +664,13 @@ export function AdminWorkspacePage() {
         </Card>
       </div>
       <Card>
-        <h2 className="mb-2 text-sm font-semibold">Subscription</h2>
-        <dl className="grid gap-2 text-sm sm:grid-cols-4">
+        <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
+          <CreditCard className="size-4 text-brand-600" aria-hidden /> Subscription
+        </h2>
+        <dl className="grid gap-4 text-sm sm:grid-cols-4 [&_dd]:mt-0.5 [&_dd]:font-medium">
           <div>
             <dt className="text-xs text-fg-muted">Status</dt>
-            <dd>{ws.subscription.status}</dd>
+            <dd className="capitalize">{ws.subscription.status.replace('_', ' ')}</dd>
           </div>
           <div>
             <dt className="text-xs text-fg-muted">Period</dt>
@@ -622,19 +689,19 @@ export function AdminWorkspacePage() {
           </div>
         </dl>
       </Card>
-      <Card className="p-0">
-        <h2 className="border-b border-border px-4 py-3 text-sm font-semibold">
-          Recent security events
+      <Card className="overflow-hidden p-0">
+        <h2 className="flex items-center gap-2 border-b border-border px-5 py-3.5 text-sm font-semibold">
+          <ScrollText className="size-4 text-brand-600" aria-hidden /> Recent security events
         </h2>
         <ul>
           {ws.audit.map((a, i) => (
             <li
               key={i}
-              className="flex gap-3 border-b border-border px-4 py-2 text-sm last:border-0"
+              className="flex flex-wrap items-start gap-3 border-b border-border px-5 py-3 text-sm last:border-0"
             >
-              <span className="w-40 shrink-0 font-mono text-xs">{a.action}</span>
-              <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">
-                {typeof a.metadata.reason === 'string' ? a.metadata.reason : ''}
+              <EventPill action={a.action} />
+              <span className="min-w-0 flex-1">
+                <AuditDetails metadata={a.metadata} />
               </span>
               <span className="text-xs text-fg-muted">
                 {a.actor ?? 'system'} · {timeAgo(a.created_at)}
@@ -677,8 +744,9 @@ export function AdminUsersPage() {
     },
   });
   return (
-    <div className="mx-auto max-w-6xl p-6">
-      <PageHeader
+    <div className="mx-auto max-w-6xl p-6 lg:p-8">
+      <AdminHeader
+        icon={Users}
         title="Users"
         subtitle="Everyone with an account. Super Admins can see and manage every workspace."
       />
@@ -709,7 +777,7 @@ export function AdminUsersPage() {
               meta: { label: 'User' },
               cell: ({ row }) => (
                 <span className="flex items-center gap-3">
-                  <Avatar name={row.original.displayName} size={32} />
+                  <Avatar name={row.original.displayName} size={36} />
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{row.original.displayName}</span>
                     <span className="block truncate text-xs text-fg-muted">
@@ -724,6 +792,7 @@ export function AdminUsersPage() {
               header: 'Workspaces',
               accessorKey: 'workspaces',
               meta: { label: 'Workspaces', align: 'right' },
+              cell: ({ row }) => <CountChip icon={Building2} value={row.original.workspaces} />,
             },
             {
               id: 'owns',
@@ -748,9 +817,9 @@ export function AdminUsersPage() {
                 const u = row.original;
                 return u.isPlatformAdmin ? (
                   <span className="inline-flex items-center gap-2">
-                    <Badge className="border-brand-300 text-brand-700 dark:text-brand-100">
-                      <ShieldCheck className="size-3" aria-hidden /> Admin
-                    </Badge>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-brand-600 to-accent-600 px-2.5 py-0.5 text-xs font-semibold text-white shadow-sm">
+                      <ShieldCheck className="size-3" aria-hidden /> Super Admin
+                    </span>
                     {u.id !== user?.id ? (
                       <Button
                         variant="ghost"
@@ -806,11 +875,13 @@ export function AdminAuditPage() {
       </div>
     );
   return (
-    <div className="mx-auto max-w-6xl p-6">
-      <PageHeader
+    <div className="mx-auto max-w-7xl p-6 lg:p-8">
+      <AdminHeader
+        icon={ScrollText}
         title="Audit log"
         subtitle="Security-relevant events, newest first. Entries are hash-chained and cannot be edited."
       />
+      <AuditSummary entries={q.data} />
       <DataTable
         caption="Audit log"
         data={q.data}
@@ -827,46 +898,190 @@ export function AdminAuditPage() {
             meta: { label: 'When', className: 'whitespace-nowrap text-fg-muted' },
             cell: ({ row }) => (
               <span title={new Date(row.original.createdAt).toLocaleString()}>
-                {timeAgo(row.original.createdAt)}
+                <span className="block font-medium text-fg">{timeAgo(row.original.createdAt)}</span>
+                <span className="block text-xs">
+                  {new Date(row.original.createdAt).toLocaleTimeString(undefined, {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
               </span>
             ),
           },
           {
             id: 'action',
             header: 'Action',
-            accessorKey: 'action',
+            accessorFn: (a) => eventKind(a.action).label,
             meta: { label: 'Action' },
-            cell: ({ row }) => (
-              <code className="rounded bg-surface-muted px-1.5 py-0.5 text-xs">
-                {row.original.action}
-              </code>
-            ),
+            cell: ({ row }) => <EventPill action={row.original.action} />,
           },
           {
             id: 'actor',
             header: 'Who',
             accessorFn: (a) => a.actor ?? 'system',
             meta: { label: 'Who' },
+            cell: ({ row }) => (
+              <span className="flex items-center gap-2">
+                <Avatar name={row.original.actor ?? 'System'} size={26} />
+                <span className="max-w-48 truncate">{row.original.actor ?? 'System'}</span>
+              </span>
+            ),
           },
           {
             id: 'workspace',
             header: 'Workspace',
             accessorFn: (a) => a.workspace ?? '—',
             meta: { label: 'Workspace' },
+            cell: ({ row }) =>
+              row.original.workspace ? (
+                <span className="flex items-center gap-2">
+                  <WorkspaceBadge
+                    name={row.original.workspace}
+                    size="sm"
+                    className="size-6 rounded-md text-[11px]"
+                  />
+                  <span className="max-w-40 truncate">{row.original.workspace}</span>
+                </span>
+              ) : (
+                <span className="text-xs text-fg-muted">Platform</span>
+              ),
           },
           {
             id: 'details',
             header: 'Details',
             enableSorting: false,
-            accessorFn: (a) =>
-              typeof a.metadata.reason === 'string'
-                ? a.metadata.reason
-                : JSON.stringify(a.metadata),
-            meta: { label: 'Details', className: 'max-w-xs text-xs break-words text-fg-muted' },
-            cell: ({ getValue }) => String(getValue()).slice(0, 160),
+            accessorFn: (a) => JSON.stringify(a.metadata),
+            meta: { label: 'Details' },
+            cell: ({ row }) => <AuditDetails metadata={row.original.metadata} />,
           },
         ]}
       />
+    </div>
+  );
+}
+
+function CountChip({ icon: Icon, value }: { icon: LucideIcon; value: number }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
+        value > 0
+          ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-100'
+          : 'text-fg-muted',
+      )}
+    >
+      <Icon className="size-3.5 opacity-70" aria-hidden />
+      {value.toLocaleString()}
+    </span>
+  );
+}
+
+/** Small summary row above the workspaces table: how many on each plan. */
+function PlanSummary({ items, total }: { items: AdminWorkspaceRow[]; total: number }) {
+  const suspended = items.filter((w) => w.status === 'suspended').length;
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+      <span className="rounded-full bg-surface-raised px-3 py-1 font-semibold shadow-[var(--shadow-soft)] ring-1 ring-border">
+        {total.toLocaleString()} {total === 1 ? 'workspace' : 'workspaces'}
+      </span>
+      {PLAN_CODES.map((code) => {
+        const n = items.filter((w) => w.planCode === code).length;
+        return n > 0 ? (
+          <span key={code} className="inline-flex items-center gap-1.5">
+            <PlanBadge code={code} />
+            <span className="text-xs text-fg-muted tabular-nums">{n}</span>
+          </span>
+        ) : null;
+      })}
+      {suspended > 0 ? (
+        <span className="rounded-full bg-danger/10 px-2.5 py-0.5 text-xs font-medium text-danger">
+          {suspended} suspended
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** Counts of the loaded events: today, this week, and changes made by Super Admins. */
+function AuditSummary({ entries }: { entries: AdminAuditEntry[] }) {
+  const [now] = useState(() => Date.now());
+  const day = 86_400_000;
+  const today = entries.filter((e) => now - new Date(e.createdAt).getTime() < day).length;
+  const week = entries.filter((e) => now - new Date(e.createdAt).getTime() < 7 * day).length;
+  const admin = entries.filter((e) => e.action.startsWith('admin.')).length;
+  const members = entries.filter((e) => e.action.startsWith('member.')).length;
+  return (
+    <div className="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <StatTile icon={<Clock />} label="Last 24 hours" value={today} />
+      <StatTile icon={<CalendarDays />} accent="sky" label="Last 7 days" value={week} />
+      <StatTile
+        icon={<ShieldCheck />}
+        accent="amber"
+        label="Super Admin changes"
+        value={admin}
+        hint="Plans, limits and AI providers"
+      />
+      <StatTile
+        icon={<Users />}
+        accent="emerald"
+        label="Membership events"
+        value={members}
+        hint="Invites, joins, role changes"
+      />
+    </div>
+  );
+}
+
+function UsageTile({
+  icon: Icon,
+  label,
+  used,
+  limit,
+  note,
+}: {
+  icon: LucideIcon;
+  label: string;
+  used: number;
+  limit: unknown;
+  note?: string;
+}) {
+  const max = typeof limit === 'number' ? limit : null;
+  const pct = max && max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+  const tone =
+    pct >= 100
+      ? 'bg-danger'
+      : pct >= 80
+        ? 'bg-warning'
+        : 'bg-gradient-to-r from-brand-500 to-accent-500';
+  return (
+    <div className="rounded-2xl border border-border bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
+      <div className="flex items-center gap-2 text-sm font-medium text-fg-muted">
+        <Icon className="size-4 text-brand-600" aria-hidden /> {label}
+      </div>
+      <div className="mt-2 flex items-baseline gap-1">
+        <span className="text-3xl font-bold tracking-tight tabular-nums">
+          {used.toLocaleString()}
+        </span>
+        <span className="text-sm text-fg-muted">
+          / {limit === null ? 'Unlimited' : max === null ? '—' : max.toLocaleString()}
+        </span>
+      </div>
+      {max !== null ? (
+        <div
+          className="mt-3 h-2 overflow-hidden rounded-full bg-surface-muted"
+          role="progressbar"
+          aria-label={`${label} used`}
+          aria-valuemin={0}
+          aria-valuemax={max}
+          aria-valuenow={used}
+        >
+          <div
+            className={cn('h-full rounded-full transition-all', tone)}
+            style={{ width: `${String(pct)}%` }}
+          />
+        </div>
+      ) : null}
+      {note ? <p className="mt-2 text-xs text-fg-muted">{note}</p> : null}
     </div>
   );
 }
