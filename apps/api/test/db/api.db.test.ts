@@ -12,7 +12,13 @@ const SUPABASE_URL = 'http://127.0.0.1:54321';
 let api: string;
 let close: (() => Promise<void>) | undefined;
 let fakeProvider: Server | undefined;
-const providerRequests: { messages: { role: string; content: string }[] }[] = [];
+const providerRequests: {
+  model?: string;
+  max_tokens?: number;
+  max_completion_tokens?: number;
+  messages: { role: string; content: string }[];
+}[] = [];
+const providerAuth: (string | undefined)[] = [];
 let providerReply = 'Here is a plan.';
 /** Set to make the fake provider refuse the next requests like OpenAI does. */
 let providerFailure: { status: number; message: string } | null = null;
@@ -63,6 +69,7 @@ beforeAll(async () => {
     req.on('data', (c: Buffer) => (raw += c.toString()));
     req.on('end', () => {
       providerRequests.push(JSON.parse(raw));
+      providerAuth.push(req.headers.authorization);
       if (providerFailure) {
         res.writeHead(providerFailure.status, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ error: { message: providerFailure.message } }));
@@ -446,6 +453,62 @@ describe('HTTP API', () => {
       // Keys are never returned, only the name of the variable that holds them.
       expect(JSON.stringify(p)).not.toMatch(/sk-|xkeysib/);
     }
+
+    // A ChatGPT provider added in Super Admin, with its key in a server
+    // environment variable, answers the task assistant straight away.
+    process.env.E2E_OPENAI_API_KEY = 'sk-e2e-test-key-0123456789';
+    const added = await admin.call('POST', '/admin/ai-providers', {
+      provider: 'openai',
+      model: 'gpt-4.1-mini',
+      label: 'ChatGPT',
+      priority: 0,
+      apiKeyRef: 'E2E_OPENAI_API_KEY',
+    });
+    expect(added.status).toBe(201);
+    const chatgpt = (added.body as { id: string; label: string; keyPresent: boolean }[]).find(
+      (p) => p.label === 'ChatGPT',
+    );
+    expect(chatgpt?.keyPresent).toBe(true);
+    // Point it at the local stand-in instead of api.openai.com.
+    const fakeBase = (providers.body as { label: string; baseUrl: string | null }[]).find(
+      (p) => p.label === 'Fake',
+    )?.baseUrl;
+    await admin.call('PUT', `/admin/ai-providers/${chatgpt?.id ?? ''}`, {
+      provider: 'openai',
+      model: 'gpt-4.1-mini',
+      label: 'ChatGPT',
+      priority: 0,
+      apiKeyRef: 'E2E_OPENAI_API_KEY',
+      baseUrl: fakeBase,
+      maxOutputTokens: 1234,
+    });
+    providerReply = 'This task checks provider errors.';
+    const before = providerRequests.length;
+    const answer = await fetch(`${api}/v1/ai/conversations/${conv.body.id as string}/messages`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${await token(owner.id, owner.email)}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ quickAction: 'explain' }),
+    });
+    const stream = await answer.text();
+    expect(stream).toContain('"type":"done"');
+    expect(stream).toContain('checks provider');
+    const sent = providerRequests[before];
+    expect(sent?.model).toBe('gpt-4.1-mini');
+    expect(sent?.max_completion_tokens).toBe(1234);
+    expect(sent?.max_tokens).toBeUndefined();
+    expect(providerAuth[before]).toBe('Bearer sk-e2e-test-key-0123456789');
+    const used = await owner.call('GET', `/workspaces/${ws}/ai/status`);
+    expect(used.body.usage.used).toBe(1);
+    const health = await admin.call('GET', '/admin/ai-providers');
+    expect(
+      (health.body as { label: string; lastSuccessAt: string | null }[]).find(
+        (p) => p.label === 'ChatGPT',
+      )?.lastSuccessAt,
+    ).toBeTruthy();
+    delete process.env.E2E_OPENAI_API_KEY;
   });
 
   it('imports, exports and summarizes tasks within plan allowances', async () => {

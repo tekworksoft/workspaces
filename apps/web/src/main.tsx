@@ -3,6 +3,7 @@ import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
 import { Toaster } from 'sonner';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { AuthProvider } from '@/features/auth/auth-context';
 import { envError } from '@/lib/env';
 import { queryClient } from '@/lib/query';
@@ -50,9 +51,11 @@ createRoot(root).render(
       <SetupRequired missing={envError} />
     ) : (
       <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <RouterProvider router={router} />
-        </AuthProvider>
+        <TooltipProvider>
+          <AuthProvider>
+            <RouterProvider router={router} />
+          </AuthProvider>
+        </TooltipProvider>
         <Toaster richColors closeButton position="top-center" />
       </QueryClientProvider>
     )}

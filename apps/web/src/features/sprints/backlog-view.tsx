@@ -13,6 +13,7 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, NativeSelect, Textarea } from '@/components/ui/input';
 import { Menu, MenuItem } from '@/components/ui/menu';
@@ -144,24 +145,25 @@ function SprintFormDialog({
         <div className="grid grid-cols-2 gap-3">
           <Field label="Start">
             {(p) => (
-              <Input
-                {...p}
-                type="date"
-                value={startDate}
-                onChange={(e) => {
-                  setStartDate(e.target.value);
+              <DatePicker
+                id={p.id}
+                label="Sprint start"
+                value={startDate || null}
+                onChange={(v) => {
+                  setStartDate(v ?? '');
                 }}
               />
             )}
           </Field>
           <Field label="End">
             {(p) => (
-              <Input
-                {...p}
-                type="date"
-                value={endDate}
-                onChange={(e) => {
-                  setEndDate(e.target.value);
+              <DatePicker
+                id={p.id}
+                label="Sprint end"
+                value={endDate || null}
+                min={startDate || undefined}
+                onChange={(v) => {
+                  setEndDate(v ?? '');
                 }}
               />
             )}

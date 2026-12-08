@@ -5,14 +5,16 @@ import { cn } from '@/lib/utils';
 import { Spinner } from './spinner';
 
 export const buttonVariants = cva(
-  'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0',
+  'inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-all duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
-        primary: 'bg-brand-600 text-white hover:bg-brand-700',
-        secondary: 'border border-border bg-surface-raised hover:bg-surface-muted',
-        ghost: 'hover:bg-surface-muted',
-        danger: 'bg-danger text-white hover:opacity-90',
+        primary:
+          'bg-gradient-to-b from-brand-500 to-brand-600 text-white shadow-[0_1px_0_0_oklch(1_0_0/0.18)_inset,0_1px_3px_oklch(0.3_0.1_275/0.35)] hover:from-brand-500 hover:to-brand-700 hover:shadow-[var(--shadow-glow)]',
+        secondary:
+          'border border-border bg-surface-raised shadow-xs hover:border-brand-300 hover:bg-surface-muted',
+        ghost: 'text-fg-muted hover:bg-surface-muted hover:text-fg',
+        danger: 'bg-danger text-white shadow-sm hover:opacity-90',
         link: 'text-brand-600 underline-offset-4 hover:underline',
       },
       size: {

@@ -3,7 +3,7 @@ import { useId } from 'react';
 import { cn } from '@/lib/utils';
 
 const fieldClass =
-  'w-full rounded-md border border-border bg-surface px-3 text-sm placeholder:text-fg-muted focus-visible:border-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/30 disabled:opacity-60 aria-invalid:border-danger';
+  'w-full rounded-lg border border-border bg-surface-raised px-3 text-sm shadow-xs transition-[border-color,box-shadow] placeholder:text-fg-muted/80 hover:border-brand-300 focus-visible:border-brand-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/15 disabled:opacity-60 aria-invalid:border-danger aria-invalid:ring-danger/15';
 
 export function Input({ className, ...props }: ComponentProps<'input'>) {
   return <input className={cn(fieldClass, 'h-9', className)} {...props} />;

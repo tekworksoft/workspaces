@@ -537,6 +537,12 @@ export function AdminAiPage() {
       </div>
     );
   const working = q.data.filter((p) => p.isEnabled && p.keyPresent);
+  // Failing = every usable provider's most recent outcome was an error.
+  const failing =
+    working.length > 0 &&
+    working.every(
+      (p) => p.lastError && (!p.lastSuccessAt || (p.lastErrorAt ?? '') > p.lastSuccessAt),
+    );
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-6">
       <div className="flex flex-wrap items-start gap-3">
@@ -555,8 +561,16 @@ export function AdminAiPage() {
           <Plus aria-hidden /> Add provider
         </Button>
       </div>
-      <Card className={working.length ? 'border-success/40' : 'border-warning/60'}>
-        {working.length ? (
+      <Card className={working.length && !failing ? 'border-success/40' : 'border-warning/60'}>
+        {working.length && failing ? (
+          <p className="flex items-center gap-2 text-sm">
+            <CircleAlert className="size-5 shrink-0 text-warning" aria-hidden />
+            <span>
+              AI is configured, but the last request to <strong>{working[0]?.label}</strong> failed,
+              so users see errors. The reason is shown below.
+            </span>
+          </p>
+        ) : working.length ? (
           <p className="flex items-center gap-2 text-sm">
             <CheckCircle2 className="size-5 text-success" aria-hidden />
             AI is <strong>on</strong> for all workspaces, answered by {working[0]?.label} (

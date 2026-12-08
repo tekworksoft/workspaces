@@ -94,7 +94,10 @@ export function ErrorState({ error, retry }: { error: string; retry?: () => void
 export function Card({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
-      className={cn('rounded-xl border border-border bg-surface-raised p-5', className)}
+      className={cn(
+        'rounded-2xl border border-border bg-surface-raised p-5 shadow-[var(--shadow-soft)]',
+        className,
+      )}
       {...props}
     />
   );
