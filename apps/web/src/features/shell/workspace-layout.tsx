@@ -30,6 +30,7 @@ import { displayNameOf, useAuth } from '../auth/auth-context';
 import { useProjects } from '../projects/hooks';
 import { ProjectIcon } from '../projects/project-icon';
 import {
+  areaAllowed,
   WorkspaceContext,
   useWorkspace,
   useWorkspaceBySlug,
@@ -61,6 +62,9 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
   const setTheme = useUi((s) => s.setTheme);
   const isAdmin = useAdminMe().data?.role === 'admin';
   const base = `/w/${ws.slug}`;
+  const canDashboard = areaAllowed(ws.permissions, 'dashboard');
+  const canMembers = areaAllowed(ws.permissions, 'members');
+  const canBilling = areaAllowed(ws.permissions, 'billing');
   return (
     <nav aria-label="Workspace" className="flex h-full flex-col gap-4 p-3">
       <Menu
@@ -106,18 +110,24 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
         <NavLink to={base} end className={navClass}>
           <Home aria-hidden /> Home
         </NavLink>
-        <NavLink to={`${base}/dashboard`} className={navClass}>
-          <LayoutDashboard aria-hidden /> Dashboard
-        </NavLink>
+        {canDashboard ? (
+          <NavLink to={`${base}/dashboard`} className={navClass}>
+            <LayoutDashboard aria-hidden /> Dashboard
+          </NavLink>
+        ) : null}
         <NavLink to={`${base}/projects`} end className={navClass}>
           <FolderKanban aria-hidden /> Projects
         </NavLink>
-        <NavLink to={`${base}/members`} className={navClass}>
-          <Users aria-hidden /> Members
-        </NavLink>
-        <NavLink to={`${base}/billing`} className={navClass}>
-          <CreditCard aria-hidden /> Plan & usage
-        </NavLink>
+        {canMembers ? (
+          <NavLink to={`${base}/members`} className={navClass}>
+            <Users aria-hidden /> Members
+          </NavLink>
+        ) : null}
+        {canBilling ? (
+          <NavLink to={`${base}/billing`} className={navClass}>
+            <CreditCard aria-hidden /> Plan & usage
+          </NavLink>
+        ) : null}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto" onClick={onNavigate}>
         <p className="px-2.5 pb-1.5 text-[11px] font-semibold tracking-wider text-fg-muted uppercase">
@@ -137,7 +147,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
           ) : null}
         </div>
       </div>
-      {ws.planCode === 'free' ? (
+      {ws.planCode === 'free' && canBilling ? (
         <Link
           to={`${base}/billing`}
           onClick={onNavigate}

@@ -257,35 +257,66 @@ export function BarList({
 }
 
 /** A headline number with a short label; used where a chart would add nothing. */
+const ACCENTS = {
+  brand: 'from-brand-500 to-brand-700',
+  sky: 'from-sky-400 to-blue-600',
+  emerald: 'from-emerald-400 to-teal-600',
+  amber: 'from-amber-400 to-orange-500',
+  rose: 'from-rose-400 to-pink-600',
+  violet: 'from-violet-400 to-fuchsia-600',
+} as const;
+
+export type Accent = keyof typeof ACCENTS;
+
 export function StatTile({
   label,
   value,
   hint,
   icon,
   tone = 'default',
+  accent = 'brand',
 }: {
   label: string;
   value: string | number;
   hint?: string;
   icon?: ReactNode;
   tone?: 'default' | 'warning' | 'danger';
+  accent?: Accent;
 }) {
   return (
-    <div className="rounded-xl border border-border bg-surface-raised p-4">
-      <div className="flex items-center gap-2 text-xs text-fg-muted [&_svg]:size-4">
-        {icon}
-        {label}
-      </div>
+    <div className="group relative overflow-hidden rounded-2xl border border-border bg-surface-raised p-5 shadow-[var(--shadow-soft)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)]">
       <div
+        aria-hidden
         className={cn(
-          'mt-1 text-2xl font-semibold tabular-nums',
-          tone === 'warning' && 'text-warning',
-          tone === 'danger' && 'text-danger',
+          'pointer-events-none absolute -top-10 -right-10 size-32 rounded-full bg-gradient-to-br opacity-10 blur-2xl transition-opacity group-hover:opacity-20',
+          ACCENTS[accent],
         )}
-      >
-        {typeof value === 'number' ? value.toLocaleString() : value}
+      />
+      <div className="relative flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-sm font-medium text-fg-muted">{label}</div>
+          <div
+            className={cn(
+              'mt-2 text-3xl font-bold tracking-tight tabular-nums',
+              tone === 'warning' && 'text-warning',
+              tone === 'danger' && 'text-danger',
+            )}
+          >
+            {typeof value === 'number' ? value.toLocaleString() : value}
+          </div>
+        </div>
+        {icon ? (
+          <span
+            className={cn(
+              'flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm [&_svg]:size-5',
+              ACCENTS[accent],
+            )}
+          >
+            {icon}
+          </span>
+        ) : null}
       </div>
-      {hint ? <p className="mt-0.5 text-xs text-fg-muted">{hint}</p> : null}
+      {hint ? <p className="relative mt-2 text-xs text-fg-muted">{hint}</p> : null}
     </div>
   );
 }

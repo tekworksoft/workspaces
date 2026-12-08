@@ -100,3 +100,29 @@ Decisions made where the requirements left room, with the reason for each.
 22. **Boards are configured per project, stored as validated JSON.** Settings
     have defaults for every field, so older projects and partial settings keep
     working, and a Scrum board shows only the active sprint.
+
+23. **Admin tables page, sort and filter in the database.** Each Super Admin
+    list calls one `app.admin_*_page(query jsonb)` function that returns only the
+    requested page and the total. Sort keys come from a fixed list in the shared
+    schemas and are mapped to column expressions inside the function, so no
+    caller text reaches the SQL. Table state lives in the URL query, so a sorted,
+    filtered page can be reloaded or shared. This is server-side data handling;
+    the app itself stays a client-rendered single-page app.
+
+24. **shadcn/ui-style components, written in the repository.** Table,
+    Pagination, Sidebar and DropdownMenu follow shadcn/ui's parts and `data-slot`
+    names on the same Radix, Tailwind and `class-variance-authority` stack. They
+    were written here rather than added with the shadcn command-line tool,
+    because this build environment cannot reach the shadcn registry. The
+    official versions can be swapped in later with `npx shadcn add`.
+
+25. **Menus follow permissions; the database still enforces them.** Members
+    keep `members.read` (assignee pickers need it), so the Members page is shown
+    only to roles that can invite, remove or change roles, and Plan & usage only
+    to owners and admins. Hidden pages are also guarded in the router. These are
+    UI hints; the API and row-level security check every action regardless.
+
+26. **Storage limits come from the plan, with per-workspace overrides.** Usage is
+    the sum of live attachment sizes. A Super Admin can set a custom storage (and
+    seats, projects, tasks, AI) limit for one workspace with a recorded reason.
+    Lowering a limit only blocks new uploads; existing files are never deleted.

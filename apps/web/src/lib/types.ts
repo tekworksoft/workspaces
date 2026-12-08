@@ -32,7 +32,11 @@ export interface SeatUsage {
 
 export interface EntitlementsResponse {
   entitlements: Record<string, unknown>;
-  usage: { aiRequests: UsageSummary; aiDocumentAnalyses: UsageSummary };
+  usage: {
+    aiRequests: UsageSummary;
+    aiDocumentAnalyses: UsageSummary;
+    storage?: { used: number; limit: number | null };
+  };
 }
 
 export interface Member {

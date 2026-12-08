@@ -6,6 +6,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { LIMIT_MESSAGES } from '@/lib/labels';
 import { formatBytes, formatLimit, formatPrice, usePlans } from '@/lib/plans';
 import { useUpgrade } from '@/lib/upgrade';
+import { areaAllowed, useWorkspaces } from '../workspaces/hooks';
 
 const LIMIT_KEYS: Readonly<Record<string, keyof Entitlements>> = {
   SEAT_LIMIT_REACHED: 'maxMembers',
@@ -30,7 +31,10 @@ export function UpgradeDialog() {
   const slug = useMatch('/w/:slug/*')?.params.slug;
   const navigate = useNavigate();
   const plans = usePlans();
+  const workspaces = useWorkspaces();
   if (!reason) return null;
+  const ws = workspaces.data?.find((w) => w.slug === slug);
+  const canManage = ws ? areaAllowed(ws.permissions, 'billing') : false;
   const message = LIMIT_MESSAGES[reason.code] ?? {
     title: 'Plan limit reached',
     noun: 'of this resource',
@@ -65,7 +69,7 @@ export function UpgradeDialog() {
           <Button variant="secondary" onClick={close}>
             Not now
           </Button>
-          {slug ? (
+          {slug && canManage ? (
             <Button
               onClick={() => {
                 close();
@@ -78,6 +82,12 @@ export function UpgradeDialog() {
         </>
       }
     >
+      {slug && !canManage ? (
+        <p className="mb-3 rounded-lg bg-surface-muted p-3 text-sm">
+          Only the workspace owner or an admin can change the plan. Ask them to upgrade, or to free
+          up space.
+        </p>
+      ) : null}
       {key ? (
         <ul className="grid gap-2 sm:grid-cols-3">
           {options.map((p) => (

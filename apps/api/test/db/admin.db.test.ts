@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { addMember, as, createUser, createWorkspace, expectPgError, one, pool } from './helpers.js';
 
@@ -61,11 +62,12 @@ describe('platform administration', () => {
       admin,
       async (db) =>
         (
-          await one<{ v: { action: string; actor: string }[] }>(
+          await one<{ v: { items: { action: string; actor: string }[] } }>(
             db,
-            'select app.admin_audit_log(50) as v',
+            'select app.admin_audit_page($1) as v',
+            [{ category: 'admin', limit: 50 }],
           )
-        ).v,
+        ).v.items,
     );
     expect(audit.some((a) => a.action === 'admin.plan_changed')).toBe(true);
   });
@@ -128,5 +130,122 @@ describe('platform administration', () => {
       '22023',
       'CANNOT_REMOVE_SELF',
     );
+  });
+
+  it('pages, sorts and filters workspaces in the database', async () => {
+    const admin = await makeAdmin();
+    const tag = randomUUID().slice(0, 6);
+    const owner = await createUser(`${tag}-owner@example.com`);
+    const a = await createWorkspace(owner, `${tag}-alpha`);
+    const b = await createWorkspace(owner, `${tag}-beta`);
+    await addMember(owner, b, 'member');
+    await as(admin, (db) =>
+      db.query(`select app.admin_set_plan($1, 'starter', null, 'Test upgrade')`, [b]),
+    );
+    type Page = {
+      total: number;
+      items: { id: string; members: number; planCode: string; storageBytes: number }[];
+    };
+    const page = (q: Record<string, unknown>) =>
+      as(
+        admin,
+        async (db) =>
+          (await one<{ v: Page }>(db, 'select app.admin_workspaces_page($1) as v', [q])).v,
+      );
+
+    const byMembers = await page({ search: tag, sort: 'members', dir: 'desc', limit: 10 });
+    expect(byMembers.total).toBe(2);
+    expect(byMembers.items.map((w) => w.id)).toEqual([b, a]);
+    expect(byMembers.items[0]?.storageBytes).toBe(0);
+
+    const second = await page({ search: tag, sort: 'name', dir: 'asc', limit: 1, offset: 1 });
+    expect(second.total).toBe(2);
+    expect(second.items.map((w) => w.id)).toEqual([b]);
+
+    const starter = await page({ search: tag, plan: 'starter' });
+    expect(starter.items.map((w) => w.id)).toEqual([b]);
+
+    // An unknown sort key is not placed in the query; it falls back to newest first.
+    const odd = await page({ search: tag, sort: 'name; drop table public.workspaces' });
+    expect(odd.total).toBe(2);
+
+    await expectPgError(page({ status: 'deleted' }), '22023', 'INVALID_FILTER');
+  });
+
+  it('pages users and audit events and refuses non-admins', async () => {
+    const admin = await makeAdmin();
+    const tag = randomUUID().slice(0, 6);
+    const owner = await createUser(`${tag}-x@example.com`);
+    await createWorkspace(owner, `${tag}-gamma`);
+
+    const users = await as(
+      admin,
+      async (db) =>
+        (
+          await one<{ v: { total: number; items: { id: string }[] } }>(
+            db,
+            'select app.admin_users_page($1) as v',
+            [{ search: tag, admin: 'regular' }],
+          )
+        ).v,
+    );
+    expect(users.items.map((u) => u.id)).toEqual([owner]);
+
+    const audit = await as(
+      admin,
+      async (db) =>
+        (
+          await one<{ v: { total: number; items: { action: string }[] } }>(
+            db,
+            'select app.admin_audit_page($1) as v',
+            [{ category: 'workspace', days: 1, limit: 5 }],
+          )
+        ).v,
+    );
+    expect(audit.items.length).toBeGreaterThan(0);
+    expect(audit.items.every((e) => e.action.startsWith('workspace.'))).toBe(true);
+
+    for (const fn of ['admin_users_page', 'admin_audit_page', 'admin_workspaces_page']) {
+      await expectPgError(
+        as(owner, (db) => db.query(`select app.${fn}('{}'::jsonb)`)),
+        '42501',
+        'PLATFORM_ADMIN_REQUIRED',
+      );
+    }
+    await expectPgError(
+      as(owner, (db) => db.query('select app.admin_storage_summary()')),
+      '42501',
+      'PLATFORM_ADMIN_REQUIRED',
+    );
+  });
+
+  it('applies a custom storage limit to the workspace and audits it', async () => {
+    const admin = await makeAdmin();
+    const owner = await createUser();
+    const ws = await createWorkspace(owner);
+    const fiftyGb = 50 * 1024 ** 3;
+    await as(admin, (db) =>
+      db.query(`select app.admin_set_overrides($1, $2, 'Annual contract')`, [
+        ws,
+        { storageBytes: fiftyGb },
+      ]),
+    );
+    const limit = await as(
+      owner,
+      async (db) =>
+        (await one<{ v: string }>(db, `select app.limit_of($1, 'storageBytes') as v`, [ws])).v,
+    );
+    expect(Number(limit)).toBe(fiftyGb);
+    const detail = await as(
+      admin,
+      async (db) =>
+        (
+          await one<{
+            v: { entitlements: { storageBytes: number }; audit: { action: string }[] };
+          }>(db, 'select app.admin_workspace($1) as v', [ws])
+        ).v,
+    );
+    expect(detail.entitlements.storageBytes).toBe(fiftyGb);
+    expect(detail.audit.some((a) => a.action === 'admin.overrides_changed')).toBe(true);
   });
 });

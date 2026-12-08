@@ -1,6 +1,6 @@
 import { AI_PROVIDERS, DEFAULT_PLANS, type AdminAiProviderInput } from '@taskforge/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, CircleAlert, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Bot, CheckCircle2, CircleAlert, CreditCard, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -8,8 +8,10 @@ import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, NativeSelect } from '@/components/ui/input';
 import { Badge, Card, ErrorState } from '@/components/ui/misc';
 import { PageLoader } from '@/components/ui/spinner';
+import { Switch } from '@/components/ui/switch';
 import { api, errorMessage } from '@/lib/api';
-import { timeAgo } from '@/lib/utils';
+import { cn, timeAgo } from '@/lib/utils';
+import { AdminHeader } from './admin-ui';
 import { adminKeys, type AdminAiProvider, type AdminPlan } from './hooks';
 
 const ENTITLEMENT_LABELS: Record<string, string> = {
@@ -67,7 +69,11 @@ function PlanEditor({ plan }: { plan: AdminPlan }) {
     setEnt((e) => ({ ...e, [k]: v }));
   };
   return (
-    <Card className="space-y-4">
+    <Card className="relative space-y-4 overflow-hidden">
+      <span
+        aria-hidden
+        className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand-500 to-accent-500"
+      />
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-lg font-semibold">{plan.name}</h2>
         <span className="font-mono text-xs text-fg-muted">{plan.code}</span>
@@ -221,14 +227,12 @@ export function AdminPlansPage() {
       </div>
     );
   return (
-    <div className="mx-auto max-w-5xl space-y-4 p-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Plans & limits</h1>
-        <p className="text-sm text-fg-muted">
-          Prices and limits for every plan. Lowering a limit never deletes data; it only blocks new
-          items above it. Each change is audited.
-        </p>
-      </div>
+    <div className="mx-auto max-w-5xl space-y-4 p-6 lg:p-8">
+      <AdminHeader
+        icon={CreditCard}
+        title="Plans & limits"
+        subtitle="Prices and limits for every plan. Lowering a limit never deletes data; it only blocks new items above it. Each change is audited."
+      />
       {q.data.map((p) => (
         <PlanEditor key={p.code} plan={p} />
       ))}
@@ -544,23 +548,21 @@ export function AdminAiPage() {
       (p) => p.lastError && (!p.lastSuccessAt || (p.lastErrorAt ?? '') > p.lastSuccessAt),
     );
   return (
-    <div className="mx-auto max-w-5xl space-y-4 p-6">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="flex-1">
-          <h1 className="text-2xl font-semibold">AI providers</h1>
-          <p className="text-sm text-fg-muted">
-            Every workspace uses these providers within its plan’s monthly allowance (Free: 25
-            requests). The first working provider answers; the rest are fallbacks.
-          </p>
-        </div>
-        <Button
-          onClick={() => {
-            setEditing('new');
-          }}
-        >
-          <Plus aria-hidden /> Add provider
-        </Button>
-      </div>
+    <div className="mx-auto max-w-5xl space-y-4 p-6 lg:p-8">
+      <AdminHeader
+        icon={Bot}
+        title="AI providers"
+        subtitle="Every workspace uses these providers within its plan’s monthly allowance. The first working provider answers; the rest are fallbacks."
+        actions={
+          <Button
+            onClick={() => {
+              setEditing('new');
+            }}
+          >
+            <Plus aria-hidden /> Add provider
+          </Button>
+        }
+      />
       <Card className={working.length && !failing ? 'border-success/40' : 'border-warning/60'}>
         {working.length && failing ? (
           <p className="flex items-center gap-2 text-sm">
@@ -619,12 +621,33 @@ export function AdminAiPage() {
           </thead>
           <tbody>
             {q.data.map((p) => (
-              <tr key={p.id} className="border-b border-border last:border-0">
-                <td className="px-4 py-2.5 tabular-nums">{p.priority}</td>
-                <td className="px-4 py-2.5">
-                  <div className="font-medium">{p.label}</div>
-                  <div className="font-mono text-xs text-fg-muted">
-                    {p.provider} · {p.model}
+              <tr
+                key={p.id}
+                className="border-b border-border transition-colors last:border-0 hover:bg-brand-50/40 dark:hover:bg-brand-500/5"
+              >
+                <td className="px-4 py-3">
+                  <span className="inline-flex size-7 items-center justify-center rounded-full bg-surface-muted text-xs font-semibold tabular-nums">
+                    {p.priority}
+                  </span>
+                </td>
+                <td className="px-4 py-3">
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={cn(
+                        'flex size-9 shrink-0 items-center justify-center rounded-xl text-white shadow-sm',
+                        p.isEnabled
+                          ? 'bg-gradient-to-br from-brand-500 to-accent-500'
+                          : 'bg-fg-muted/40',
+                      )}
+                    >
+                      <Bot className="size-4" aria-hidden />
+                    </span>
+                    <span>
+                      <span className="block font-semibold">{p.label}</span>
+                      <span className="block font-mono text-xs text-fg-muted">
+                        {p.provider} · {p.model}
+                      </span>
+                    </span>
                   </div>
                   {p.lastError && (!p.lastSuccessAt || (p.lastErrorAt ?? '') > p.lastSuccessAt) ? (
                     <div
@@ -660,9 +683,8 @@ export function AdminAiPage() {
                   ) : null}
                 </td>
                 <td className="px-4 py-2.5">
-                  <input
-                    type="checkbox"
-                    aria-label={`Enable ${p.label}`}
+                  <Switch
+                    label={`Enable ${p.label}`}
                     checked={p.isEnabled}
                     onChange={() => {
                       toggle.mutate(p);

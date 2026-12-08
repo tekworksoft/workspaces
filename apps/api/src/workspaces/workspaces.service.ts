@@ -104,16 +104,23 @@ export class WorkspacesService {
   async entitlements(user: AuthUser, workspaceId: string) {
     return withPgErrors(
       this.db.asUser(user, async (db) => {
-        const row = await single<{ ent: unknown; ai: unknown; docs: unknown; member: boolean }>(
+        const row = await single<{
+          ent: unknown;
+          ai: unknown;
+          docs: unknown;
+          storage: unknown;
+          member: boolean;
+        }>(
           db,
           `select app.is_member($1) as member, app.entitlements($1) as ent,
                   app.usage_summary($1, 'ai_request', 'aiRequestsPerMonth') as ai,
-                  app.usage_summary($1, 'ai_document_analysis', 'aiDocumentAnalysesPerMonth') as docs`,
+                  app.usage_summary($1, 'ai_document_analysis', 'aiDocumentAnalysesPerMonth') as docs,
+                  app.storage_usage($1) as storage`,
           [workspaceId],
         );
         return {
           entitlements: row.ent,
-          usage: { aiRequests: row.ai, aiDocumentAnalyses: row.docs },
+          usage: { aiRequests: row.ai, aiDocumentAnalyses: row.docs, storage: row.storage },
         };
       }),
     );

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { afterSnapshot, diffSnapshots } from '../src/features/admin/admin-ui';
 import { safeNext } from '../src/features/auth/auth-pages';
+import { SYSTEM_ROLE_PERMISSIONS } from '@taskforge/shared';
+import { areaAllowed } from '../src/features/workspaces/hooks';
 import { positionBetween } from '../src/features/tasks/board-view';
 import { ApiError } from '../src/lib/api';
 
@@ -74,5 +77,53 @@ describe('date helpers', () => {
     expect(relativeDay('2026-12-09', '2026-12-08')).toBe('Tomorrow');
     expect(relativeDay('2026-12-05', '2026-12-08')).toBe('3 days ago');
     expect(relativeDay('2027-02-01', '2026-12-08')).toBeNull();
+  });
+});
+
+describe('audit change summary', () => {
+  it('lists changed limits when new values sit beside "before"', () => {
+    const before = {
+      name: 'Starter',
+      monthly_price_usd_cents: 500,
+      entitlements: { maxProjects: 20, aiRequestsPerMonth: 250, sso: false },
+    };
+    const metadata = {
+      before,
+      monthlyPriceUsdCents: 500,
+      entitlements: { maxProjects: 15, aiRequestsPerMonth: 300, sso: false },
+    };
+    const { after, used } = afterSnapshot(metadata, before);
+    expect(diffSnapshots(before, after)).toEqual([
+      { key: 'maxProjects', from: 20, to: 15 },
+      { key: 'aiRequestsPerMonth', from: 250, to: 300 },
+    ]);
+    expect([...used].sort()).toEqual(['entitlements', 'monthlyPriceUsdCents']);
+  });
+  it('uses an explicit "after" when present', () => {
+    const { after } = afterSnapshot({ before: { a: 1 }, after: { a: 2 } }, { a: 1 });
+    expect(diffSnapshots({ a: 1 }, after)).toEqual([{ key: 'a', from: 1, to: 2 }]);
+  });
+});
+
+describe('workspace areas by role', () => {
+  const can = (
+    role: keyof typeof SYSTEM_ROLE_PERMISSIONS,
+    area: 'members' | 'billing' | 'dashboard',
+  ) => areaAllowed(SYSTEM_ROLE_PERMISSIONS[role], area);
+  it('keeps members and guests out of member management and billing', () => {
+    for (const role of ['member', 'guest', 'project_manager'] as const) {
+      expect(can(role, 'members')).toBe(false);
+      expect(can(role, 'billing')).toBe(false);
+    }
+  });
+  it('lets owners and admins manage members and see plan usage', () => {
+    for (const role of ['owner', 'admin'] as const) {
+      expect(can(role, 'members')).toBe(true);
+      expect(can(role, 'billing')).toBe(true);
+    }
+  });
+  it('shows the dashboard to members but not guests', () => {
+    expect(can('member', 'dashboard')).toBe(true);
+    expect(can('guest', 'dashboard')).toBe(false);
   });
 });

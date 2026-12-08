@@ -1,17 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { AdminAiProviderInput, AdminListQuery } from '@taskforge/shared';
+import type {
+  AdminAiProviderInput,
+  AdminAuditQuery,
+  AdminUsersQuery,
+  AdminWorkspacesQuery,
+} from '@taskforge/shared';
 import { AiRouterService } from '../ai/ai-router.service.js';
 import type { AuthUser } from '../auth/auth-user.js';
 import { DatabaseService } from '../db/database.service.js';
 import { withPgErrors } from '../db/pg-errors.js';
-import { many, single } from '../db/query.js';
+import { single } from '../db/query.js';
 
 const KEY_REF = /^[A-Z][A-Z0-9_]{0,62}_API_KEY$/;
-
-/** Paged admin lists carry the total on every row; it is returned once instead. */
-function withoutTotal(row: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'total'));
-}
 
 interface ProviderRow {
   id: string;
@@ -48,24 +48,28 @@ export class AdminService {
     return this.call<unknown>(user, 'select app.admin_overview() as v');
   }
 
-  async workspaces(user: AuthUser, q: AdminListQuery) {
-    const rows = await withPgErrors(
-      this.db.asUser(user, (db) =>
-        many<{ total: string; [k: string]: unknown }>(
-          db,
-          `select id, name, slug, status, plan_code as "planCode", subscription_status as "subscriptionStatus",
-                  owner_email as "ownerEmail", owner_name as "ownerName", members::int,
-                  pending_invitations::int as "pendingInvitations", projects::int, tasks::int,
-                  ai_used as "aiUsed", created_at as "createdAt", total
-             from app.admin_workspaces($1, $2, $3)`,
-          [q.search ?? null, q.limit, q.offset],
-        ),
-      ),
+  /** Paged, sorted and filtered in the database; only one page is sent back. */
+  private async page(
+    user: AuthUser,
+    fn: 'admin_workspaces_page' | 'admin_users_page' | 'admin_audit_page',
+    q: { page: number; pageSize: number } & Record<string, unknown>,
+  ) {
+    const { page, pageSize, ...rest } = q;
+    const query = { ...rest, limit: pageSize, offset: (page - 1) * pageSize };
+    const result = await this.call<{ total: number; items: unknown[] }>(
+      user,
+      `select app.${fn}($1) as v`,
+      [query],
     );
-    return {
-      total: Number(rows[0]?.total ?? 0),
-      items: rows.map(withoutTotal),
-    };
+    return { ...result, page, pageSize };
+  }
+
+  workspaces(user: AuthUser, q: AdminWorkspacesQuery) {
+    return this.page(user, 'admin_workspaces_page', q);
+  }
+
+  storage(user: AuthUser) {
+    return this.call<unknown>(user, 'select app.admin_storage_summary() as v');
   }
 
   workspace(user: AuthUser, id: string) {
@@ -106,22 +110,8 @@ export class AdminService {
     return this.workspace(user, id);
   }
 
-  async users(user: AuthUser, q: AdminListQuery) {
-    const rows = await withPgErrors(
-      this.db.asUser(user, (db) =>
-        many<{ total: string; [k: string]: unknown }>(
-          db,
-          `select id, email, display_name as "displayName", created_at as "createdAt", workspaces::int,
-                  owned_workspaces::int as "ownedWorkspaces", is_platform_admin as "isPlatformAdmin", total
-             from app.admin_users($1, $2, $3)`,
-          [q.search ?? null, q.limit, q.offset],
-        ),
-      ),
-    );
-    return {
-      total: Number(rows[0]?.total ?? 0),
-      items: rows.map(withoutTotal),
-    };
+  users(user: AuthUser, q: AdminUsersQuery) {
+    return this.page(user, 'admin_users_page', q);
   }
 
   async setPlatformAdmin(user: AuthUser, userId: string, admin: boolean) {
@@ -178,7 +168,7 @@ export class AdminService {
     return this.aiProviders(user);
   }
 
-  audit(user: AuthUser, limit: number) {
-    return this.call<unknown>(user, 'select app.admin_audit_log($1) as v', [limit]);
+  audit(user: AuthUser, q: AdminAuditQuery) {
+    return this.page(user, 'admin_audit_page', q);
   }
 }

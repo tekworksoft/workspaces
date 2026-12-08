@@ -5,49 +5,41 @@ import {
   Bot,
   Building2,
   CheckSquare,
+  CreditCard,
   FolderKanban,
-  Search,
-  ShieldCheck,
+  HardDrive,
+  LayoutDashboard,
+  ScrollText,
+  ShieldAlert,
+  SlidersHorizontal,
+  Sparkles,
   Users,
+  type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
+import { WorkspaceBadge } from '@/components/brand';
 import { BarList, ChartCard, StatTile, TrendChart } from '@/components/charts';
-import { DataTable } from '@/components/data-table';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/ui/date-picker';
-import { todayIso } from '@/lib/dates';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, NativeSelect, Textarea } from '@/components/ui/input';
 import { Avatar, Badge, Card, ErrorState } from '@/components/ui/misc';
+import { Select } from '@/components/ui/select';
 import { PageLoader } from '@/components/ui/spinner';
 import { api, errorMessage } from '@/lib/api';
-import { useDebounced } from '@/lib/hooks';
+import { todayIso } from '@/lib/dates';
 import { roleLabel } from '@/lib/labels';
 import { formatBytes, planName } from '@/lib/plans';
-import { formatDate, timeAgo } from '@/lib/utils';
-import { useAuth } from '../auth/auth-context';
+import { cn, formatDate, timeAgo } from '@/lib/utils';
+import { AdminHeader, AuditDetails, EventPill, PlanBadge, StorageMeter } from './admin-ui';
 import {
   adminKeys,
-  type AdminAuditEntry,
   type AdminOverview,
-  type AdminUserRow,
+  type AdminStorageSummary,
   type AdminWorkspaceDetail,
-  type AdminWorkspaceRow,
 } from './hooks';
-
-/** Admin lists load this many matching rows; the table sorts and pages them. */
-const PAGE = 200;
-
-function PageHeader({ title, subtitle }: { title: string; subtitle?: string }) {
-  return (
-    <div className="mb-5">
-      <h1 className="text-2xl font-semibold">{title}</h1>
-      {subtitle ? <p className="text-sm text-fg-muted">{subtitle}</p> : null}
-    </div>
-  );
-}
 
 function shortDay(iso: string): string {
   return new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, {
@@ -60,6 +52,10 @@ export function AdminOverviewPage() {
   const q = useQuery({
     queryKey: adminKeys.overview,
     queryFn: () => api<AdminOverview>('/admin/overview'),
+  });
+  const storage = useQuery({
+    queryKey: adminKeys.storage,
+    queryFn: () => api<AdminStorageSummary>('/admin/storage'),
   });
   if (q.isPending) return <PageLoader />;
   if (q.error)
@@ -81,11 +77,19 @@ export function AdminOverviewPage() {
   }));
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-6">
-      <PageHeader
+      <AdminHeader
+        icon={LayoutDashboard}
         title="Platform overview"
         subtitle="Everything across all workspaces on this installation."
+        actions={
+          <Button asChild variant="secondary">
+            <Link to="/admin/workspaces">
+              <Building2 aria-hidden /> All workspaces
+            </Link>
+          </Button>
+        }
       />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile
           icon={<Building2 />}
           label="Workspaces"
@@ -94,23 +98,48 @@ export function AdminOverviewPage() {
         />
         <StatTile
           icon={<Users />}
+          accent="sky"
           label="Users"
           value={o.users}
           hint={`${o.newUsers30d} new in 30 days`}
         />
         <StatTile
           icon={<CheckSquare />}
+          accent="emerald"
           label="Tasks"
           value={o.tasks}
           hint={`${o.projects.toLocaleString()} projects`}
         />
         <StatTile
           icon={<Bot />}
+          accent="violet"
           label="AI requests (30 days)"
           value={o.aiRequests30d}
           hint={`Provider cost $${(o.aiCostMicros30d / 1_000_000).toFixed(2)}`}
         />
       </div>
+      <Link
+        to="/admin/storage"
+        className="group flex flex-wrap items-center gap-4 rounded-2xl border border-border bg-surface-raised p-5 shadow-[var(--shadow-soft)] transition hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)]"
+      >
+        <span className="flex size-10 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-sm">
+          <HardDrive className="size-5" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium text-fg-muted">File storage</span>
+          <span className="block text-2xl font-bold tracking-tight">
+            {storage.data ? formatBytes(storage.data.totalBytes) : '—'}
+            <span className="ml-2 text-sm font-normal text-fg-muted">
+              {storage.data
+                ? `${storage.data.files.toLocaleString()} files · ${String(storage.data.nearLimit)} near their limit`
+                : ''}
+            </span>
+          </span>
+        </span>
+        <span className="text-sm font-medium text-brand-600 group-hover:underline">
+          Manage storage →
+        </span>
+      </Link>
       <div className="grid gap-4 lg:grid-cols-3">
         <ChartCard
           className="lg:col-span-2"
@@ -137,169 +166,6 @@ export function AdminOverviewPage() {
           <BarList items={plans} valueLabel="workspaces" />
         </ChartCard>
       </div>
-    </div>
-  );
-}
-
-/** Server-side search box used by the admin lists (they span every workspace). */
-function ServerSearch({
-  value,
-  onChange,
-  placeholder,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder: string;
-}) {
-  return (
-    <div className="relative w-full max-w-sm">
-      <Search
-        className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-fg-muted"
-        aria-hidden
-      />
-      <Input
-        aria-label={placeholder}
-        className="pl-8"
-        placeholder={placeholder}
-        value={value}
-        onChange={(e) => {
-          onChange(e.target.value);
-        }}
-      />
-    </div>
-  );
-}
-
-function TotalNote({ shown, total }: { shown: number; total: number }) {
-  if (total <= shown) return null;
-  return (
-    <span className="text-xs text-fg-muted">
-      Showing the newest {shown} of {total.toLocaleString()}. Search to narrow down.
-    </span>
-  );
-}
-
-export function AdminWorkspacesPage() {
-  const [search, setSearch] = useState('');
-  const term = useDebounced(search.trim(), 300);
-  const q = useQuery({
-    queryKey: adminKeys.workspaces(term, 0),
-    placeholderData: (prev) => prev,
-    queryFn: () =>
-      api<{ total: number; items: AdminWorkspaceRow[] }>(
-        `/admin/workspaces?${new URLSearchParams({ search: term, limit: String(PAGE), offset: '0' }).toString()}`,
-      ),
-  });
-  return (
-    <div className="mx-auto max-w-7xl p-6">
-      <PageHeader
-        title="Workspaces"
-        subtitle="Every workspace on the platform. Open one to change its plan or suspend it."
-      />
-      {q.error ? <ErrorState error={errorMessage(q.error)} /> : null}
-      {q.data ? (
-        <DataTable
-          caption="Workspaces"
-          data={q.data.items}
-          getRowId={(w) => w.id}
-          searchable={false}
-          toolbar={
-            <>
-              <ServerSearch
-                value={search}
-                onChange={setSearch}
-                placeholder="Search by name, URL or owner email"
-              />
-              <TotalNote shown={q.data.items.length} total={q.data.total} />
-            </>
-          }
-          initialSorting={[{ id: 'created', desc: true }]}
-          initialHidden={{ pending: false }}
-          empty="No workspaces match."
-          columns={[
-            {
-              id: 'name',
-              header: 'Workspace',
-              accessorKey: 'name',
-              enableHiding: false,
-              meta: { label: 'Workspace' },
-              cell: ({ row }) => (
-                <Link to={`/admin/workspaces/${row.original.id}`} className="group block">
-                  <span className="font-medium group-hover:text-brand-700 group-hover:underline">
-                    {row.original.name}
-                  </span>
-                  <span className="block text-xs text-fg-muted">/{row.original.slug}</span>
-                </Link>
-              ),
-            },
-            {
-              id: 'owner',
-              header: 'Owner',
-              accessorFn: (w) => `${w.ownerName} ${w.ownerEmail}`,
-              meta: { label: 'Owner' },
-              cell: ({ row }) => (
-                <span>
-                  <span className="block">{row.original.ownerName}</span>
-                  <span className="block text-xs text-fg-muted">{row.original.ownerEmail}</span>
-                </span>
-              ),
-            },
-            {
-              id: 'plan',
-              header: 'Plan',
-              accessorKey: 'planCode',
-              meta: { label: 'Plan' },
-              cell: ({ row }) => (
-                <span className="flex flex-wrap gap-1">
-                  <Badge>{planName(row.original.planCode)}</Badge>
-                  {row.original.status === 'suspended' ? (
-                    <Badge className="border-danger/40 text-danger">Suspended</Badge>
-                  ) : null}
-                </span>
-              ),
-            },
-            {
-              id: 'members',
-              header: 'Members',
-              accessorKey: 'members',
-              meta: { label: 'Members', align: 'right' },
-            },
-            {
-              id: 'pending',
-              header: 'Pending invites',
-              accessorKey: 'pendingInvitations',
-              meta: { label: 'Pending invitations', align: 'right' },
-            },
-            {
-              id: 'projects',
-              header: 'Projects',
-              accessorKey: 'projects',
-              meta: { label: 'Projects', align: 'right' },
-            },
-            {
-              id: 'tasks',
-              header: 'Tasks',
-              accessorKey: 'tasks',
-              meta: { label: 'Tasks', align: 'right' },
-            },
-            {
-              id: 'ai',
-              header: 'AI this month',
-              accessorKey: 'aiUsed',
-              meta: { label: 'AI requests this month', align: 'right' },
-            },
-            {
-              id: 'created',
-              header: 'Created',
-              accessorKey: 'createdAt',
-              meta: { label: 'Created', className: 'whitespace-nowrap text-fg-muted' },
-              cell: ({ row }) => formatDate(row.original.createdAt),
-            },
-          ]}
-        />
-      ) : (
-        <PageLoader />
-      )}
     </div>
   );
 }
@@ -489,6 +355,7 @@ export function AdminWorkspacePage() {
   const { workspaceId = '' } = useParams();
   const [planOpen, setPlanOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
+  const [limitsOpen, setLimitsOpen] = useState(false);
   const q = useQuery({
     queryKey: adminKeys.workspace(workspaceId),
     queryFn: () => api<AdminWorkspaceDetail>(`/admin/workspaces/${workspaceId}`),
@@ -501,72 +368,140 @@ export function AdminWorkspacePage() {
       </div>
     );
   const ws = q.data;
-  const limit = (k: string) => {
-    const v = ws.entitlements[k];
-    return v === null ? '∞' : typeof v === 'number' ? v.toLocaleString() : '—';
-  };
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-6">
+    <div className="mx-auto max-w-6xl space-y-6 p-6 lg:p-8">
       <Link
         to="/admin/workspaces"
-        className="flex items-center gap-1 text-sm text-fg-muted hover:text-fg"
+        className="inline-flex items-center gap-1 text-sm text-fg-muted transition hover:text-fg"
       >
         <ArrowLeft className="size-4" aria-hidden /> All workspaces
       </Link>
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="flex-1">
-          <h1 className="flex items-center gap-2 text-2xl font-semibold">
-            {ws.name}
-            <Badge>{planName(ws.subscription.planCode)}</Badge>
-            {ws.status === 'suspended' ? (
-              <Badge className="border-danger/40 text-danger">Suspended</Badge>
-            ) : null}
-          </h1>
-          <p className="text-sm text-fg-muted">
-            /{ws.slug} · owner {ws.owner.name} ({ws.owner.email}) · created{' '}
-            {formatDate(ws.createdAt)}
+      <div className="relative animate-fade-up overflow-hidden rounded-3xl bg-gradient-to-br from-brand-700 via-brand-600 to-accent-600 p-6 text-white shadow-[var(--shadow-lift)] sm:p-8">
+        <div aria-hidden className="bg-grid absolute inset-0 opacity-20" />
+        <div
+          aria-hidden
+          className="absolute -top-20 -right-20 size-64 rounded-full bg-white/10 blur-3xl"
+        />
+        <div className="relative flex flex-wrap items-center gap-5">
+          <WorkspaceBadge name={ws.name} size="lg" className="ring-4 ring-white/25" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{ws.name}</h1>
+              <PlanBadge code={ws.subscription.planCode} />
+              {ws.status === 'suspended' ? (
+                <span className="rounded-full bg-danger px-2.5 py-0.5 text-xs font-semibold">
+                  Suspended
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-1 text-sm text-white/75">
+              /{ws.slug} · created {formatDate(ws.createdAt)}
+            </p>
+            <p className="mt-3 flex items-center gap-2 text-sm">
+              <Avatar name={ws.owner.name} size={24} />
+              <span>
+                Owned by <span className="font-semibold">{ws.owner.name}</span>{' '}
+                <span className="text-white/70">({ws.owner.email})</span>
+              </span>
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              className="bg-white text-brand-700 shadow-sm hover:bg-white/90"
+              onClick={() => {
+                setPlanOpen(true);
+              }}
+            >
+              <CreditCard aria-hidden /> Change plan
+            </Button>
+            <Button
+              variant="secondary"
+              className="border-white/30 bg-white/10 text-white hover:bg-white/20"
+              onClick={() => {
+                setLimitsOpen(true);
+              }}
+            >
+              <SlidersHorizontal aria-hidden /> Custom limits
+            </Button>
+            <Button
+              variant={ws.status === 'active' ? 'danger' : 'secondary'}
+              onClick={() => {
+                setStatusOpen(true);
+              }}
+            >
+              <ShieldAlert aria-hidden /> {ws.status === 'active' ? 'Suspend' : 'Reactivate'}
+            </Button>
+          </div>
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <UsageTile
+          icon={Users}
+          label="Seats used"
+          used={ws.seats}
+          limit={ws.entitlements.maxMembers}
+        />
+        <UsageTile
+          icon={FolderKanban}
+          label="Projects"
+          used={ws.usage.projects}
+          limit={ws.entitlements.maxProjects}
+        />
+        <UsageTile
+          icon={CheckSquare}
+          label="Tasks"
+          used={ws.usage.tasks}
+          limit={ws.entitlements.maxActiveTasks}
+          note="Limit counts active tasks"
+        />
+        <UsageTile
+          icon={Sparkles}
+          label="AI requests this month"
+          used={ws.usage.aiRequests}
+          limit={ws.entitlements.aiRequestsPerMonth}
+        />
+      </div>
+      <Card className="flex flex-wrap items-center gap-5">
+        <span className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-sm">
+          <HardDrive className="size-5" aria-hidden />
+        </span>
+        <div className="min-w-48 flex-1">
+          <p className="text-sm font-semibold">File storage</p>
+          <p className="text-xs text-fg-muted">
+            {Object.hasOwn(ws.subscription.overrides, 'storageBytes')
+              ? 'Custom limit for this workspace'
+              : `From the ${planName(ws.subscription.planCode)} plan`}
           </p>
         </div>
+        <div className="w-full sm:w-80">
+          <StorageMeter
+            used={ws.usage.attachmentsBytes}
+            limit={limitOf(ws.entitlements.storageBytes)}
+          />
+        </div>
         <Button
+          variant="secondary"
+          size="sm"
           onClick={() => {
-            setPlanOpen(true);
+            setLimitsOpen(true);
           }}
         >
-          Change plan
+          Change limit
         </Button>
-        <Button
-          variant={ws.status === 'active' ? 'danger' : 'secondary'}
-          onClick={() => {
-            setStatusOpen(true);
-          }}
-        >
-          {ws.status === 'active' ? 'Suspend' : 'Reactivate'}
-        </Button>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatTile label="Seats used" value={`${ws.seats} / ${limit('maxMembers')}`} />
-        <StatTile label="Projects" value={`${ws.usage.projects} / ${limit('maxProjects')}`} />
-        <StatTile
-          label="Tasks"
-          value={ws.usage.tasks}
-          hint={`Active-task limit ${limit('maxActiveTasks')}`}
-        />
-        <StatTile
-          label="AI requests this month"
-          value={`${ws.usage.aiRequests} / ${limit('aiRequestsPerMonth')}`}
-        />
-      </div>
+      </Card>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="p-0">
-          <h2 className="border-b border-border px-4 py-3 text-sm font-semibold">
-            Members ({ws.members.length})
+        <Card className="overflow-hidden p-0">
+          <h2 className="flex items-center gap-2 border-b border-border px-5 py-3.5 text-sm font-semibold">
+            <Users className="size-4 text-brand-600" aria-hidden /> Members
+            <span className="rounded-full bg-surface-muted px-2 text-xs">{ws.members.length}</span>
           </h2>
           <ul className="max-h-80 overflow-y-auto">
             {ws.members.map((m) => (
               <li
                 key={m.userId}
-                className="flex items-center gap-2 border-b border-border px-4 py-2 text-sm last:border-0"
+                className="flex items-center gap-3 border-b border-border px-5 py-2.5 text-sm transition-colors last:border-0 hover:bg-surface-muted/60"
               >
+                <Avatar name={m.name} size={30} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{m.name}</span>
                   <span className="block truncate text-xs text-fg-muted">{m.email}</span>
@@ -576,17 +511,20 @@ export function AdminWorkspacePage() {
             ))}
           </ul>
         </Card>
-        <Card className="p-0">
-          <h2 className="border-b border-border px-4 py-3 text-sm font-semibold">
-            Projects ({ws.projects.length})
+        <Card className="overflow-hidden p-0">
+          <h2 className="flex items-center gap-2 border-b border-border px-5 py-3.5 text-sm font-semibold">
+            <FolderKanban className="size-4 text-brand-600" aria-hidden /> Projects
+            <span className="rounded-full bg-surface-muted px-2 text-xs">{ws.projects.length}</span>
           </h2>
           <ul className="max-h-80 overflow-y-auto">
             {ws.projects.map((p) => (
               <li
                 key={p.id}
-                className="flex items-center gap-2 border-b border-border px-4 py-2 text-sm last:border-0"
+                className="flex items-center gap-3 border-b border-border px-5 py-2.5 text-sm transition-colors last:border-0 hover:bg-surface-muted/60"
               >
-                <FolderKanban className="size-4 text-fg-muted" aria-hidden />
+                <span className="flex size-7 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/15">
+                  <FolderKanban className="size-4" aria-hidden />
+                </span>
                 <span className="flex-1">{p.name}</span>
                 <span className="font-mono text-xs text-fg-muted">{p.key}</span>
                 <span className="w-20 text-right text-xs text-fg-muted">{p.tasks} tasks</span>
@@ -599,11 +537,13 @@ export function AdminWorkspacePage() {
         </Card>
       </div>
       <Card>
-        <h2 className="mb-2 text-sm font-semibold">Subscription</h2>
-        <dl className="grid gap-2 text-sm sm:grid-cols-4">
+        <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
+          <CreditCard className="size-4 text-brand-600" aria-hidden /> Subscription
+        </h2>
+        <dl className="grid gap-4 text-sm sm:grid-cols-4 [&_dd]:mt-0.5 [&_dd]:font-medium">
           <div>
             <dt className="text-xs text-fg-muted">Status</dt>
-            <dd>{ws.subscription.status}</dd>
+            <dd className="capitalize">{ws.subscription.status.replace('_', ' ')}</dd>
           </div>
           <div>
             <dt className="text-xs text-fg-muted">Period</dt>
@@ -622,19 +562,19 @@ export function AdminWorkspacePage() {
           </div>
         </dl>
       </Card>
-      <Card className="p-0">
-        <h2 className="border-b border-border px-4 py-3 text-sm font-semibold">
-          Recent security events
+      <Card className="overflow-hidden p-0">
+        <h2 className="flex items-center gap-2 border-b border-border px-5 py-3.5 text-sm font-semibold">
+          <ScrollText className="size-4 text-brand-600" aria-hidden /> Recent security events
         </h2>
         <ul>
           {ws.audit.map((a, i) => (
             <li
               key={i}
-              className="flex gap-3 border-b border-border px-4 py-2 text-sm last:border-0"
+              className="flex flex-wrap items-start gap-3 border-b border-border px-5 py-3 text-sm last:border-0"
             >
-              <span className="w-40 shrink-0 font-mono text-xs">{a.action}</span>
-              <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">
-                {typeof a.metadata.reason === 'string' ? a.metadata.reason : ''}
+              <EventPill action={a.action} />
+              <span className="min-w-0 flex-1">
+                <AuditDetails metadata={a.metadata} />
               </span>
               <span className="text-xs text-fg-muted">
                 {a.actor ?? 'system'} · {timeAgo(a.created_at)}
@@ -647,226 +587,283 @@ export function AdminWorkspacePage() {
         </ul>
       </Card>
       {planOpen ? <ChangePlanDialog ws={ws} open onOpenChange={setPlanOpen} /> : null}
+      {limitsOpen ? (
+        <LimitsDialog
+          ws={ws}
+          onClose={() => {
+            setLimitsOpen(false);
+          }}
+        />
+      ) : null}
       {statusOpen ? <StatusDialog ws={ws} open onOpenChange={setStatusOpen} /> : null}
     </div>
   );
 }
 
-export function AdminUsersPage() {
-  const { user } = useAuth();
-  const qc = useQueryClient();
-  const [search, setSearch] = useState('');
-  const term = useDebounced(search.trim(), 300);
-  const q = useQuery({
-    queryKey: adminKeys.users(term, 0),
-    placeholderData: (prev) => prev,
-    queryFn: () =>
-      api<{ total: number; items: AdminUserRow[] }>(
-        `/admin/users?${new URLSearchParams({ search: term, limit: String(PAGE), offset: '0' }).toString()}`,
-      ),
-  });
-  const toggle = useMutation({
-    mutationFn: (v: { id: string; admin: boolean }) =>
-      api<unknown>(`/admin/users/${v.id}/platform-admin`, {
-        method: 'POST',
-        body: { admin: v.admin },
-      }),
-    onSuccess: (_r, v) => {
-      void qc.invalidateQueries({ queryKey: ['admin', 'users'] });
-      toast.success(v.admin ? 'Granted Super Admin access' : 'Removed Super Admin access');
-    },
-  });
+function UsageTile({
+  icon: Icon,
+  label,
+  used,
+  limit,
+  note,
+}: {
+  icon: LucideIcon;
+  label: string;
+  used: number;
+  limit: unknown;
+  note?: string;
+}) {
+  const max = typeof limit === 'number' ? limit : null;
+  const pct = max && max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+  const tone =
+    pct >= 100
+      ? 'bg-danger'
+      : pct >= 80
+        ? 'bg-warning'
+        : 'bg-gradient-to-r from-brand-500 to-accent-500';
   return (
-    <div className="mx-auto max-w-6xl p-6">
-      <PageHeader
-        title="Users"
-        subtitle="Everyone with an account. Super Admins can see and manage every workspace."
-      />
-      {q.error ? <ErrorState error={errorMessage(q.error)} /> : null}
-      {q.data ? (
-        <DataTable
-          caption="Users"
-          data={q.data.items}
-          getRowId={(u) => u.id}
-          searchable={false}
-          toolbar={
-            <>
-              <ServerSearch
-                value={search}
-                onChange={setSearch}
-                placeholder="Search by name or email"
-              />
-              <TotalNote shown={q.data.items.length} total={q.data.total} />
-            </>
-          }
-          initialSorting={[{ id: 'joined', desc: true }]}
-          columns={[
-            {
-              id: 'user',
-              header: 'User',
-              accessorFn: (u) => `${u.displayName} ${u.email}`,
-              enableHiding: false,
-              meta: { label: 'User' },
-              cell: ({ row }) => (
-                <span className="flex items-center gap-3">
-                  <Avatar name={row.original.displayName} size={32} />
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{row.original.displayName}</span>
-                    <span className="block truncate text-xs text-fg-muted">
-                      {row.original.email}
-                    </span>
-                  </span>
-                </span>
-              ),
-            },
-            {
-              id: 'workspaces',
-              header: 'Workspaces',
-              accessorKey: 'workspaces',
-              meta: { label: 'Workspaces', align: 'right' },
-            },
-            {
-              id: 'owns',
-              header: 'Owns',
-              accessorKey: 'ownedWorkspaces',
-              meta: { label: 'Owned workspaces', align: 'right' },
-            },
-            {
-              id: 'joined',
-              header: 'Joined',
-              accessorKey: 'createdAt',
-              meta: { label: 'Joined', className: 'whitespace-nowrap text-fg-muted' },
-              cell: ({ row }) => formatDate(row.original.createdAt),
-            },
-            {
-              id: 'admin',
-              header: 'Super Admin',
-              accessorFn: (u) => (u.isPlatformAdmin ? 1 : 0),
-              sortDescFirst: true,
-              meta: { label: 'Super Admin' },
-              cell: ({ row }) => {
-                const u = row.original;
-                return u.isPlatformAdmin ? (
-                  <span className="inline-flex items-center gap-2">
-                    <Badge className="border-brand-300 text-brand-700 dark:text-brand-100">
-                      <ShieldCheck className="size-3" aria-hidden /> Admin
-                    </Badge>
-                    {u.id !== user?.id ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          if (window.confirm(`Remove Super Admin access from ${u.email}?`))
-                            toggle.mutate({ id: u.id, admin: false });
-                        }}
-                      >
-                        Remove
-                      </Button>
-                    ) : (
-                      <span className="text-xs text-fg-muted">(you)</span>
-                    )}
-                  </span>
-                ) : (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Give ${u.email} full Super Admin access to every workspace?`,
-                        )
-                      )
-                        toggle.mutate({ id: u.id, admin: true });
-                    }}
-                  >
-                    Make admin
-                  </Button>
-                );
-              },
-            },
-          ]}
-        />
-      ) : (
-        <PageLoader />
-      )}
+    <div className="rounded-2xl border border-border bg-surface-raised p-5 shadow-[var(--shadow-soft)]">
+      <div className="flex items-center gap-2 text-sm font-medium text-fg-muted">
+        <Icon className="size-4 text-brand-600" aria-hidden /> {label}
+      </div>
+      <div className="mt-2 flex items-baseline gap-1">
+        <span className="text-3xl font-bold tracking-tight tabular-nums">
+          {used.toLocaleString()}
+        </span>
+        <span className="text-sm text-fg-muted">
+          / {limit === null ? 'Unlimited' : max === null ? '—' : max.toLocaleString()}
+        </span>
+      </div>
+      {max !== null ? (
+        <div
+          className="mt-3 h-2 overflow-hidden rounded-full bg-surface-muted"
+          role="progressbar"
+          aria-label={`${label} used`}
+          aria-valuemin={0}
+          aria-valuemax={max}
+          aria-valuenow={used}
+        >
+          <div
+            className={cn('h-full rounded-full transition-all', tone)}
+            style={{ width: `${String(pct)}%` }}
+          />
+        </div>
+      ) : null}
+      {note ? <p className="mt-2 text-xs text-fg-muted">{note}</p> : null}
     </div>
   );
 }
 
-export function AdminAuditPage() {
-  const q = useQuery({
-    queryKey: adminKeys.audit,
-    queryFn: () => api<AdminAuditEntry[]>('/admin/audit?limit=500'),
+/** An entitlement value as a limit: a number, null for unlimited, undefined if not set. */
+function limitOf(v: unknown): number | null | undefined {
+  if (typeof v === 'number') return v;
+  return v === null ? null : undefined;
+}
+
+const GB = 1024 ** 3;
+
+const LIMIT_FIELDS: {
+  key: string;
+  label: string;
+  unit?: string;
+  toInput: (v: number) => string;
+  fromInput: (v: number) => number;
+  format: (v: number) => string;
+}[] = [
+  {
+    key: 'storageBytes',
+    label: 'File storage',
+    unit: 'GB',
+    toInput: (v) => String(Math.round((v / GB) * 100) / 100),
+    fromInput: (v) => Math.round(v * GB),
+    format: (v) => formatBytes(v),
+  },
+  ...[
+    ['maxMembers', 'Seats (members + pending invites)'],
+    ['maxProjects', 'Projects'],
+    ['maxActiveTasks', 'Active tasks'],
+    ['aiRequestsPerMonth', 'AI requests / month'],
+  ].map(([key = '', label = '']) => ({
+    key,
+    label,
+    toInput: (v: number) => String(v),
+    fromInput: (v: number) => Math.round(v),
+    format: (v: number) => v.toLocaleString(),
+  })),
+];
+
+type LimitMode = 'plan' | 'custom' | 'unlimited';
+
+/**
+ * Per-workspace limits that replace the plan's. "Plan default" removes the
+ * override. Lowering a limit never deletes data; it only blocks new items.
+ */
+function LimitsDialog({ ws, onClose }: { ws: AdminWorkspaceDetail; onClose: () => void }) {
+  const qc = useQueryClient();
+  const plans = useQuery({
+    queryKey: adminKeys.plans,
+    queryFn: () => api<{ code: string; entitlements: Record<string, unknown> }[]>('/admin/plans'),
   });
-  if (q.isPending) return <PageLoader />;
-  if (q.error)
-    return (
-      <div className="p-6">
-        <ErrorState error={errorMessage(q.error)} />
-      </div>
+  const planEnt = plans.data?.find((p) => p.code === ws.subscription.planCode)?.entitlements ?? {};
+  const overrides = ws.subscription.overrides;
+  const [rows, setRows] = useState(() =>
+    Object.fromEntries(
+      LIMIT_FIELDS.map((f) => {
+        const has = Object.hasOwn(overrides, f.key);
+        const v = overrides[f.key];
+        const mode: LimitMode = !has ? 'plan' : v === null ? 'unlimited' : 'custom';
+        return [f.key, { mode, value: typeof v === 'number' ? f.toInput(v) : '' }];
+      }),
+    ),
+  );
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const save = useMutation({
+    mutationFn: (body: { overrides: Record<string, unknown>; reason: string }) =>
+      api<AdminWorkspaceDetail>(`/admin/workspaces/${ws.id}/overrides`, {
+        method: 'POST',
+        body,
+      }),
+    meta: { silentError: true },
+    onSuccess: (data) => {
+      qc.setQueryData(adminKeys.workspace(ws.id), data);
+      void qc.invalidateQueries({ queryKey: ['admin'] });
+      toast.success(`Limits updated for ${ws.name}`);
+      onClose();
+    },
+    onError: (err) => {
+      setError(errorMessage(err));
+    },
+  });
+
+  const submit = () => {
+    const next: Record<string, unknown> = Object.fromEntries(
+      Object.entries(overrides).filter(([k]) => !LIMIT_FIELDS.some((f) => f.key === k)),
     );
+    for (const f of LIMIT_FIELDS) {
+      const row = rows[f.key];
+      if (!row || row.mode === 'plan') continue;
+      if (row.mode === 'unlimited') {
+        next[f.key] = null;
+        continue;
+      }
+      const n = Number(row.value);
+      if (row.value.trim() === '' || !Number.isFinite(n) || n < 0) {
+        setError(`Enter a number of 0 or more for ${f.label}.`);
+        return;
+      }
+      next[f.key] = f.fromInput(n);
+    }
+    if (reason.trim().length < 3) {
+      setError('Give a reason (it is kept in the audit log).');
+      return;
+    }
+    setError(null);
+    save.mutate({ overrides: next, reason: reason.trim() });
+  };
+
   return (
-    <div className="mx-auto max-w-6xl p-6">
-      <PageHeader
-        title="Audit log"
-        subtitle="Security-relevant events, newest first. Entries are hash-chained and cannot be edited."
-      />
-      <DataTable
-        caption="Audit log"
-        data={q.data}
-        getRowId={(a) => String(a.id)}
-        searchPlaceholder="Filter events, people or workspaces…"
-        initialSorting={[{ id: 'when', desc: true }]}
-        pageSize={50}
-        empty="No events yet."
-        columns={[
-          {
-            id: 'when',
-            header: 'When',
-            accessorKey: 'createdAt',
-            meta: { label: 'When', className: 'whitespace-nowrap text-fg-muted' },
-            cell: ({ row }) => (
-              <span title={new Date(row.original.createdAt).toLocaleString()}>
-                {timeAgo(row.original.createdAt)}
-              </span>
-            ),
-          },
-          {
-            id: 'action',
-            header: 'Action',
-            accessorKey: 'action',
-            meta: { label: 'Action' },
-            cell: ({ row }) => (
-              <code className="rounded bg-surface-muted px-1.5 py-0.5 text-xs">
-                {row.original.action}
-              </code>
-            ),
-          },
-          {
-            id: 'actor',
-            header: 'Who',
-            accessorFn: (a) => a.actor ?? 'system',
-            meta: { label: 'Who' },
-          },
-          {
-            id: 'workspace',
-            header: 'Workspace',
-            accessorFn: (a) => a.workspace ?? '—',
-            meta: { label: 'Workspace' },
-          },
-          {
-            id: 'details',
-            header: 'Details',
-            enableSorting: false,
-            accessorFn: (a) =>
-              typeof a.metadata.reason === 'string'
-                ? a.metadata.reason
-                : JSON.stringify(a.metadata),
-            meta: { label: 'Details', className: 'max-w-xs text-xs break-words text-fg-muted' },
-            cell: ({ getValue }) => String(getValue()).slice(0, 160),
-          },
-        ]}
-      />
-    </div>
+    <Dialog
+      open
+      onOpenChange={(o) => {
+        if (!o) onClose();
+      }}
+      title={`Custom limits for ${ws.name}`}
+      description="Override the plan for this workspace only. Lowering a limit never deletes anything; it only blocks new items above it."
+      className="max-w-2xl"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button loading={save.isPending} onClick={submit}>
+            Save limits
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        {LIMIT_FIELDS.map((f) => {
+          const row = rows[f.key] ?? { mode: 'plan' as LimitMode, value: '' };
+          const planValue = planEnt[f.key];
+          const planText =
+            planValue === null
+              ? 'Unlimited'
+              : typeof planValue === 'number'
+                ? f.format(planValue)
+                : '—';
+          const set = (patch: Partial<typeof row>) => {
+            setRows((r) => ({ ...r, [f.key]: { ...row, ...patch } }));
+          };
+          return (
+            <div
+              key={f.key}
+              className="grid items-center gap-2 rounded-xl border border-border p-3 sm:grid-cols-[1fr_11rem_9rem]"
+            >
+              <div>
+                <p className="text-sm font-medium">{f.label}</p>
+                <p className="text-xs text-fg-muted">Plan default: {planText}</p>
+              </div>
+              <Select
+                label={`${f.label} limit`}
+                size="sm"
+                value={row.mode}
+                onChange={(v) => {
+                  set({ mode: v as LimitMode });
+                }}
+                options={[
+                  { value: 'plan', label: 'Plan default' },
+                  { value: 'custom', label: 'Custom' },
+                  { value: 'unlimited', label: 'Unlimited' },
+                ]}
+              />
+              {row.mode === 'custom' ? (
+                <div className="relative">
+                  <Input
+                    aria-label={`${f.label} custom limit`}
+                    type="number"
+                    min={0}
+                    step={f.unit ? 0.5 : 1}
+                    className="h-8 pr-10"
+                    value={row.value}
+                    onChange={(e) => {
+                      set({ value: e.target.value });
+                    }}
+                  />
+                  {f.unit ? (
+                    <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-fg-muted">
+                      {f.unit}
+                    </span>
+                  ) : null}
+                </div>
+              ) : (
+                <span className="text-sm text-fg-muted">
+                  {row.mode === 'unlimited' ? 'No limit' : planText}
+                </span>
+              )}
+            </div>
+          );
+        })}
+        <Field label="Reason" hint="Kept in the audit log.">
+          {(p) => (
+            <Textarea
+              {...p}
+              rows={2}
+              placeholder="e.g. Agreed 50 GB for the annual contract"
+              value={reason}
+              onChange={(e) => {
+                setReason(e.target.value);
+              }}
+            />
+          )}
+        </Field>
+        {error ? (
+          <p role="alert" className="rounded-lg bg-danger/10 p-2.5 text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    </Dialog>
   );
 }

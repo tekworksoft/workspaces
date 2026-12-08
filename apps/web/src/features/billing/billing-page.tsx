@@ -1,5 +1,5 @@
 import { formatRemaining, hasPermission } from '@taskforge/shared';
-import { Check, CreditCard } from 'lucide-react';
+import { Check, CreditCard, HardDrive } from 'lucide-react';
 import { Badge, Card, ErrorState, ProgressBar } from '@/components/ui/misc';
 import { PageLoader } from '@/components/ui/spinner';
 import { errorMessage } from '@/lib/api';
@@ -47,16 +47,40 @@ export function BillingPage() {
   if (plans.error)
     return <ErrorState error={errorMessage(plans.error)} retry={() => void plans.refetch()} />;
   const ai = ent.data?.usage.aiRequests;
+  const storage = ent.data?.usage.storage;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6">
       <h1 className="flex items-center gap-2 text-2xl font-semibold">
         <CreditCard className="size-6" aria-hidden /> Plan & usage
       </h1>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <SeatMeter workspaceId={ws.id} />
         </Card>
+        {storage ? (
+          <Card className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span className="flex items-center gap-1.5 font-medium">
+                <HardDrive className="size-4 text-brand-600" aria-hidden /> File storage
+              </span>
+              <span className="text-fg-muted">
+                {formatBytes(storage.used)}
+                {storage.limit === null ? ' · unlimited' : ` of ${formatBytes(storage.limit)}`}
+              </span>
+            </div>
+            {storage.limit === null ? null : (
+              <ProgressBar
+                value={storage.used}
+                max={Math.max(storage.limit, 1)}
+                label="File storage used"
+              />
+            )}
+            <p className="text-xs text-fg-muted">
+              Files attached to tasks. At the limit, new uploads are blocked; nothing is deleted.
+            </p>
+          </Card>
+        ) : null}
         {ai ? (
           <Card className="space-y-1.5">
             <div className="flex justify-between text-sm">

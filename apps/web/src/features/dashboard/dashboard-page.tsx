@@ -126,12 +126,14 @@ export function DashboardPage() {
             />
             <StatTile
               icon={<CheckCircle2 />}
+              accent="emerald"
               label="Completed this week"
               value={q.data.totals.doneThisWeek}
               hint={`${q.data.totals.done} done overall`}
             />
             <StatTile
               icon={<AlertTriangle />}
+              accent="rose"
               label="Overdue"
               value={q.data.totals.overdue}
               tone={q.data.totals.overdue > 0 ? 'danger' : 'default'}
@@ -139,6 +141,7 @@ export function DashboardPage() {
             />
             <StatTile
               icon={<UserX />}
+              accent="amber"
               label="Unassigned"
               value={q.data.totals.unassigned}
               hint="Open tasks without an owner"
