@@ -8,6 +8,7 @@ import { errorMessage } from '@/lib/api';
 import { useCan, useWorkspace } from '../workspaces/hooks';
 import { CreateProjectDialog } from './create-project-dialog';
 import { useProjects } from './hooks';
+import { ProjectIcon } from './project-icon';
 
 export function ProjectsPage() {
   const ws = useWorkspace();
@@ -56,15 +57,22 @@ export function ProjectsPage() {
             <li key={p.id}>
               <Link
                 to={`/w/${ws.slug}/projects/${p.id}`}
-                className="block rounded-xl border border-border bg-surface-raised p-4 hover:border-brand-500"
+                className="group relative block overflow-hidden rounded-xl border border-border bg-surface-raised p-4 transition-shadow hover:shadow-md"
               >
-                <div className="flex items-center gap-2">
-                  <span
-                    className="size-3 rounded-full"
-                    style={{ backgroundColor: p.color ?? '#6366f1' }}
-                    aria-hidden
-                  />
-                  <span className="truncate font-medium">{p.name}</span>
+                <span
+                  className="absolute inset-x-0 top-0 h-1"
+                  style={{ backgroundColor: p.color ?? '#6366f1' }}
+                  aria-hidden
+                />
+                <div className="flex items-center gap-3">
+                  <ProjectIcon icon={p.icon} color={p.color} />
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{p.name}</span>
+                    <span className="text-xs text-fg-muted">
+                      {p.settings.methodology === 'scrum' ? 'Scrum' : 'Kanban'}
+                      {p.activeSprint ? ` · ${p.activeSprint.name}` : ''}
+                    </span>
+                  </span>
                   {p.isPrivate ? (
                     <Lock className="size-3.5 text-fg-muted" aria-label="Private" />
                   ) : null}

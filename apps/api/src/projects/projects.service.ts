@@ -1,14 +1,35 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type { CreateProjectInput } from '@taskforge/shared';
+import {
+  PROJECT_TEMPLATES,
+  projectSettingsSchema,
+  readProjectSettings,
+  type CreateProjectInput,
+  type UpdateProjectInput,
+} from '@taskforge/shared';
 import type { AuthUser } from '../auth/auth-user.js';
 import { cleanOptionalRichText } from '../common/rich-text.js';
 import { DatabaseService } from '../db/database.service.js';
 import { withPgErrors } from '../db/pg-errors.js';
 import { many, single } from '../db/query.js';
 
+const UPDATE_COLUMNS: Record<string, string> = {
+  name: 'name',
+  color: 'color',
+  icon: 'icon',
+  isPrivate: 'is_private',
+  startDate: 'start_date',
+  endDate: 'end_date',
+};
+
+function withSettings<T extends { settings?: unknown }>(row: T): T {
+  return { ...row, settings: readProjectSettings(row.settings) };
+}
+
 const PROJECT_COLUMNS = `p.id, p.workspace_id as "workspaceId", p.key, p.name, p.description, p.color, p.icon,
   p.is_private as "isPrivate", p.status, p.start_date as "startDate", p.end_date as "endDate",
-  p.created_at as "createdAt",
+  p.created_at as "createdAt", p.settings,
+  (select json_build_object('id', s.id, 'name', s.name, 'endDate', s.end_date) from public.sprints s
+    where s.project_id = p.id and s.status = 'active') as "activeSprint",
   (select count(*)::int from public.tasks t where t.project_id = p.id and t.deleted_at is null) as "taskCount",
   (select count(*)::int from public.tasks t where t.project_id = p.id and t.deleted_at is null
      and t.completed_at is not null) as "completedCount"`;
@@ -25,7 +46,7 @@ export class ProjectsService {
           where p.workspace_id = $1 and ($2 or p.status = 'active') order by p.name`,
         [workspaceId, includeArchived],
       );
-      return rows;
+      return rows.map(withSettings);
     });
   }
 
@@ -39,7 +60,7 @@ export class ProjectsService {
       return rows[0];
     });
     if (!row) throw new NotFoundException({ code: 'NOT_FOUND' });
-    return row;
+    return withSettings(row);
   }
 
   async create(user: AuthUser, workspaceId: string, input: CreateProjectInput) {
@@ -48,8 +69,9 @@ export class ProjectsService {
       this.db.asUser(user, async (db) => {
         const row = await single<{ id: string }>(
           db,
-          `insert into public.projects (workspace_id, key, name, description, color, is_private, start_date, end_date, created_by)
-           values ($1, $2, $3, $4, coalesce($5, '#6366f1'), $6, $7, $8, auth.uid()) returning id`,
+          `insert into public.projects (workspace_id, key, name, description, color, is_private, start_date, end_date,
+                                        created_by, icon, settings)
+           values ($1, $2, $3, $4, coalesce($5, '#6366f1'), $6, $7, $8, auth.uid(), $9, $10) returning id`,
           [
             workspaceId,
             input.key,
@@ -59,12 +81,46 @@ export class ProjectsService {
             input.isPrivate,
             input.startDate ?? null,
             input.endDate ?? null,
+            input.icon,
+            projectSettingsSchema.parse(PROJECT_TEMPLATES[input.template].settings),
           ],
         );
         return row.id;
       }),
     );
     return this.get(user, id);
+  }
+
+  async update(user: AuthUser, projectId: string, input: UpdateProjectInput) {
+    const sets: string[] = [];
+    const params: unknown[] = [projectId];
+    for (const [field, column] of Object.entries(UPDATE_COLUMNS)) {
+      const value = (input as Record<string, unknown>)[field];
+      if (value === undefined) continue;
+      params.push(value);
+      sets.push(`${column} = $${params.length}`);
+    }
+    if (input.description !== undefined) {
+      params.push(cleanOptionalRichText(input.description ?? undefined)?.doc ?? null);
+      sets.push(`description = $${params.length}`);
+    }
+    if (input.settings !== undefined) {
+      params.push(input.settings);
+      sets.push(`settings = $${params.length}`);
+    }
+    if (sets.length > 0) {
+      const updated = await withPgErrors(
+        this.db.asUser(user, async (db) => {
+          const { rowCount } = await db.query(
+            `update public.projects set ${sets.join(', ')}, updated_at = now() where id = $1`,
+            params,
+          );
+          return rowCount ?? 0;
+        }),
+      );
+      if (updated === 0) throw new NotFoundException({ code: 'NOT_FOUND' });
+    }
+    return this.get(user, projectId);
   }
 
   async setArchived(user: AuthUser, projectId: string, archived: boolean) {

@@ -23,6 +23,7 @@ import { useUi, type ThemePreference } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { displayNameOf, useAuth } from '../auth/auth-context';
 import { useProjects } from '../projects/hooks';
+import { ProjectIcon } from '../projects/project-icon';
 import {
   WorkspaceContext,
   useWorkspace,
@@ -115,11 +116,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
         <div className="space-y-0.5">
           {(projects.data ?? []).map((p) => (
             <NavLink key={p.id} to={`${base}/projects/${p.id}`} className={navClass}>
-              <span
-                className="size-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: p.color ?? '#6366f1' }}
-                aria-hidden
-              />
+              <ProjectIcon icon={p.icon} color={p.color} size="sm" />
               <span className="truncate">{p.name}</span>
             </NavLink>
           ))}

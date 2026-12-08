@@ -62,6 +62,8 @@ export class TasksService {
       };
       if (q.projectId) add('t.project_id = ?', q.projectId);
       if (q.statusKey) add('t.status_key = ?', q.statusKey);
+      if (q.sprintId === 'backlog') where.push('t.sprint_id is null');
+      else if (q.sprintId) add('t.sprint_id = ?', q.sprintId);
       if (q.assigneeId)
         add(
           'exists (select 1 from public.task_assignees a where a.task_id = t.id and a.user_id = ?)',

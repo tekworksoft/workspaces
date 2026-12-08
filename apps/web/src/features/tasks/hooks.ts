@@ -8,6 +8,7 @@ export interface TaskFilters {
   projectId?: string | undefined;
   statusKey?: string | undefined;
   assigneeId?: string | undefined;
+  sprintId?: string | undefined;
   search?: string | undefined;
 }
 
@@ -65,6 +66,10 @@ export function useInvalidateTask() {
     void qc.invalidateQueries({ queryKey: qk.task(task.id) });
     void qc.invalidateQueries({ queryKey: qk.activity(task.id) });
     void qc.invalidateQueries({ queryKey: ['tasks', task.workspaceId] });
+    // Project headers and sprint panels show task counts.
+    void qc.invalidateQueries({ queryKey: ['project'] });
+    void qc.invalidateQueries({ queryKey: ['projects', task.workspaceId] });
+    void qc.invalidateQueries({ queryKey: ['sprints'] });
   };
 }
 
@@ -73,7 +78,12 @@ export function useCreateTask(workspaceId: string) {
   return useMutation({
     mutationFn: (input: CreateTaskInput) =>
       api<TaskDetail>(`/workspaces/${workspaceId}/tasks`, { method: 'POST', body: input }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['tasks', workspaceId] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['tasks', workspaceId] });
+      void qc.invalidateQueries({ queryKey: ['project'] });
+      void qc.invalidateQueries({ queryKey: ['projects', workspaceId] });
+      void qc.invalidateQueries({ queryKey: ['sprints'] });
+    },
   });
 }
 

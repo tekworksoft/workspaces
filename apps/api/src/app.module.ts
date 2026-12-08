@@ -10,6 +10,7 @@ import { DatabaseModule } from './db/database.module.js';
 import { EmailModule } from './email/email.module.js';
 import { HealthController } from './health/health.controller.js';
 import { ProjectsModule } from './projects/projects.module.js';
+import { SprintsModule } from './sprints/sprints.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
 import { WorkspacesModule } from './workspaces/workspaces.module.js';
 
@@ -26,6 +27,7 @@ export class AppModule {
         WorkspacesModule,
         ProjectsModule,
         TasksModule,
+        SprintsModule,
         AiModule,
       ],
       controllers: [HealthController],

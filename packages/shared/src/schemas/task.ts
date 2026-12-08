@@ -1,6 +1,100 @@
 import { z } from 'zod';
 import { isoDate, richTextDoc, uuid } from './common.js';
 
+export const PROJECT_ICONS = [
+  'folder',
+  'rocket',
+  'code',
+  'bug',
+  'palette',
+  'megaphone',
+  'briefcase',
+  'graduation-cap',
+  'heart',
+  'shopping-cart',
+  'wrench',
+  'book',
+] as const;
+export type ProjectIcon = (typeof PROJECT_ICONS)[number];
+
+export const BOARD_GROUP_BY = ['none', 'assignee', 'priority', 'type'] as const;
+export const CARD_FIELDS = [
+  'priority',
+  'assignees',
+  'dueDate',
+  'labels',
+  'type',
+  'storyPoints',
+  'counts',
+] as const;
+
+/** Per-project board configuration; every field has a default so partial objects are valid. */
+export const projectSettingsSchema = z
+  .object({
+    methodology: z.enum(['kanban', 'scrum']).default('kanban'),
+    hiddenStatuses: z.array(z.string().max(40)).max(50).default([]),
+    hideEmptyColumns: z.boolean().default(false),
+    groupBy: z.enum(BOARD_GROUP_BY).default('none'),
+    cardFields: z
+      .array(z.enum(CARD_FIELDS))
+      .max(CARD_FIELDS.length)
+      .default([...CARD_FIELDS]),
+    wipLimits: z.record(z.string().max(40), z.number().int().min(1).max(999)).default({}),
+    compactCards: z.boolean().default(false),
+  })
+  .strict();
+export type ProjectSettings = z.infer<typeof projectSettingsSchema>;
+
+export function readProjectSettings(value: unknown): ProjectSettings {
+  const parsed = projectSettingsSchema.safeParse(value ?? {});
+  return parsed.success ? parsed.data : projectSettingsSchema.parse({});
+}
+
+export const PROJECT_TEMPLATES = {
+  kanban: {
+    label: 'Kanban',
+    description: 'Continuous flow with columns',
+    settings: { methodology: 'kanban' },
+  },
+  scrum: {
+    label: 'Scrum',
+    description: 'Sprints, backlog and story points',
+    settings: { methodology: 'scrum', hiddenStatuses: ['new'] },
+  },
+  bugs: {
+    label: 'Bug tracking',
+    description: 'Triage, fix and verify issues',
+    settings: {
+      methodology: 'kanban',
+      groupBy: 'priority',
+      hiddenStatuses: ['backlog', 'on_hold'],
+    },
+  },
+  simple: {
+    label: 'Simple to-do',
+    description: 'Just To Do, In Progress and Done',
+    settings: {
+      methodology: 'kanban',
+      hiddenStatuses: [
+        'new',
+        'backlog',
+        'in_review',
+        'testing',
+        'blocked',
+        'on_hold',
+        'resolved',
+        'reopened',
+        'cancelled',
+      ],
+      compactCards: true,
+    },
+  },
+} as const satisfies Record<
+  string,
+  { label: string; description: string; settings: Partial<ProjectSettings> }
+>;
+export type ProjectTemplate = keyof typeof PROJECT_TEMPLATES;
+
 export const createProjectSchema = z.object({
   name: z.string().trim().min(1).max(120),
   key: z
@@ -16,8 +110,50 @@ export const createProjectSchema = z.object({
   isPrivate: z.boolean().default(false),
   startDate: isoDate.optional(),
   endDate: isoDate.optional(),
+  icon: z.enum(PROJECT_ICONS).default('folder'),
+  template: z.enum(['kanban', 'scrum', 'bugs', 'simple']).default('kanban'),
 });
 export type CreateProjectInput = z.infer<typeof createProjectSchema>;
+
+export const updateProjectSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    description: richTextDoc.nullable(),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    icon: z.enum(PROJECT_ICONS),
+    isPrivate: z.boolean(),
+    startDate: isoDate.nullable(),
+    endDate: isoDate.nullable(),
+    settings: projectSettingsSchema,
+  })
+  .partial()
+  .strict();
+export type UpdateProjectInput = z.infer<typeof updateProjectSchema>;
+
+export const createSprintSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  goal: z.string().trim().max(2000).optional(),
+  startDate: isoDate.optional(),
+  endDate: isoDate.optional(),
+});
+export type CreateSprintInput = z.infer<typeof createSprintSchema>;
+
+export const updateSprintSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    goal: z.string().trim().max(2000).nullable(),
+    startDate: isoDate.nullable(),
+    endDate: isoDate.nullable(),
+  })
+  .partial()
+  .strict();
+export type UpdateSprintInput = z.infer<typeof updateSprintSchema>;
+
+export const startSprintSchema = z.object({
+  startDate: isoDate.optional(),
+  endDate: isoDate.optional(),
+});
+export const completeSprintSchema = z.object({ moveToSprintId: uuid.nullable().default(null) });
 
 export const createTaskSchema = z.object({
   projectId: uuid,
@@ -113,6 +249,8 @@ export const listTasksQuerySchema = z.object({
   projectId: uuid.optional(),
   statusKey: z.string().max(40).optional(),
   assigneeId: uuid.optional(),
+  /** A sprint id, or "backlog" for tasks not planned into any sprint. */
+  sprintId: z.union([uuid, z.literal('backlog')]).optional(),
   search: z.string().trim().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
