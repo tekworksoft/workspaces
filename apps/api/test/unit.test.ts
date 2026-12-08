@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import { fenceUntrusted } from '../src/ai/prompt.js';
+import { geminiGenerationConfig } from '../src/ai/providers/gemini.provider.js';
 import { readSse } from '../src/ai/providers/sse.js';
 import {
   costMicros,
@@ -161,5 +162,16 @@ describe('provider errors', () => {
     const busy = await providerHttpError('groq', new Response('overloaded', { status: 503 }));
     expect(busy.message).toBe('groq 503: overloaded');
     expect(busy.retryable).toBe(true);
+  });
+});
+
+describe('gemini generation config', () => {
+  it('caps the thinking budget on thinking models only', () => {
+    expect(geminiGenerationConfig('gemini-2.5-flash', 4000)).toEqual({
+      maxOutputTokens: 4000,
+      thinkingConfig: { thinkingBudget: 1000 },
+    });
+    expect(geminiGenerationConfig('gemini-2.5-pro', 200).thinkingConfig?.thinkingBudget).toBe(128);
+    expect(geminiGenerationConfig('gemini-2.0-flash', 4000)).toEqual({ maxOutputTokens: 4000 });
   });
 });

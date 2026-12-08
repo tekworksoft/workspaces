@@ -11,9 +11,30 @@ import {
 } from './types.js';
 
 interface GeminiChunk {
-  candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
+  candidates?: {
+    content?: { parts?: { text?: string; thought?: boolean }[] };
+    finishReason?: string;
+  }[];
   usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
   modelVersion?: string;
+}
+
+/**
+ * Gemini 2.5+ "thinking" models spend output tokens on hidden reasoning first.
+ * Capping that budget keeps most of the allowance for the visible answer.
+ */
+export function geminiGenerationConfig(model: string, maxOutputTokens: number) {
+  const thinking = /^gemini-(2\.5|[3-9])/.test(model);
+  return {
+    maxOutputTokens,
+    ...(thinking
+      ? {
+          thinkingConfig: {
+            thinkingBudget: Math.max(128, Math.min(1024, Math.floor(maxOutputTokens / 4))),
+          },
+        }
+      : {}),
+  };
 }
 
 @Injectable()
@@ -41,7 +62,7 @@ export class GeminiProvider implements AiProviderAdapter {
               role: m.role === 'assistant' ? 'model' : 'user',
               parts: [{ text: m.content }],
             })),
-            generationConfig: { maxOutputTokens: config.maxOutputTokens },
+            generationConfig: geminiGenerationConfig(config.model, config.maxOutputTokens),
           }),
           signal: AbortSignal.any([request.signal, AbortSignal.timeout(config.timeoutMs)]),
         },
@@ -64,7 +85,7 @@ export class GeminiProvider implements AiProviderAdapter {
       model = chunk.modelVersion ?? model;
       const candidate = chunk.candidates?.[0];
       for (const part of candidate?.content?.parts ?? [])
-        if (part.text) yield { type: 'text', text: part.text };
+        if (part.text && !part.thought) yield { type: 'text', text: part.text };
       if (candidate?.finishReason) stopReason = candidate.finishReason;
       if (chunk.usageMetadata) {
         usage = {
