@@ -14,7 +14,7 @@
     "format:check": "prettier --check .",
     "test": "pnpm -r run test",
     "test:db": "bash supabase/tests/run.sh",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+    "check": "pnpm build && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
