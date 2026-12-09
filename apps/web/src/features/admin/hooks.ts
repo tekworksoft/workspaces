@@ -167,5 +167,7 @@ export const adminKeys = {
   storage: ['admin', 'storage'] as const,
   plans: ['admin', 'plans'] as const,
   ai: ['admin', 'ai'] as const,
+  payments: (query: string) => ['admin', 'payments', query] as const,
+  billingSettings: ['admin', 'billing-settings'] as const,
   audit: (query: string) => ['admin', 'audit', query] as const,
 };

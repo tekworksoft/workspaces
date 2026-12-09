@@ -1,10 +1,8 @@
-import { DEFAULT_PLANS, type Entitlements } from '@taskforge/shared';
 import {
   ArrowRight,
   BarChart3,
   Bot,
   CalendarRange,
-  Check,
   CheckCircle2,
   ChevronDown,
   Columns3,
@@ -26,12 +24,11 @@ import { Accordion } from 'radix-ui';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Logo } from '@/components/brand';
-import { formatBytes, formatLimit, formatPrice, usePlans, type Plan } from '@/lib/plans';
+import { PublicPricing } from '@/features/billing/public-pricing';
 import { useReveal } from '@/lib/reveal';
 import { cn } from '@/lib/utils';
 
 const SIGN_UP = '/sign-up?next=%2Fnew';
-const SALES_EMAIL: string | undefined = import.meta.env.VITE_SALES_EMAIL;
 
 const NAV = [
   { href: '#features', label: 'Features' },
@@ -346,90 +343,6 @@ const FAQ: { q: string; a: string }[] = [
   },
 ];
 
-function planHighlights(e: Entitlements): string[] {
-  return [
-    `${formatLimit(e.maxMembers)} seats`,
-    `${formatLimit(e.maxProjects)} projects`,
-    `${formatLimit(e.aiRequestsPerMonth)} AI requests / month`,
-    `${formatBytes(e.storageBytes)} file storage`,
-    e.activityRetentionDays === null
-      ? 'Unlimited history'
-      : `${e.activityRetentionDays} days of history`,
-    ...(e.customRoles ? ['Custom roles'] : []),
-    ...(e.prioritySupport ? ['Priority support'] : []),
-  ];
-}
-
-function Pricing() {
-  const plans = usePlans();
-  const list: Plan[] =
-    plans.data && plans.data.length > 0 ? plans.data : Object.values(DEFAULT_PLANS);
-  const featured = 'professional';
-  return (
-    <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-      {list.map((p, i) => {
-        const hot = p.code === featured;
-        return (
-          <div
-            key={p.code}
-            data-reveal
-            style={delay(i * 80)}
-            className={cn(
-              'relative flex flex-col rounded-2xl border bg-surface-raised p-6 transition-transform duration-300 hover:-translate-y-1',
-              hot
-                ? 'border-brand-500 shadow-[var(--shadow-glow)]'
-                : 'border-border shadow-[var(--shadow-soft)]',
-            )}
-          >
-            {hot ? (
-              <span className="absolute -top-3 left-6 rounded-full bg-gradient-to-r from-brand-600 to-accent-500 px-3 py-1 text-xs font-medium text-white">
-                Most popular
-              </span>
-            ) : null}
-            <h3 className="font-semibold">{p.name}</h3>
-            <p className="mt-3 flex items-baseline gap-1">
-              <span className="text-4xl font-semibold tracking-tight">
-                {formatPrice(p.monthlyPriceUsdCents)}
-              </span>
-              {p.monthlyPriceUsdCents ? (
-                <span className="text-sm text-fg-muted">/ workspace / month</span>
-              ) : null}
-            </p>
-            <ul className="mt-5 flex-1 space-y-2.5 text-sm">
-              {planHighlights(p.entitlements).map((h) => (
-                <li key={h} className="flex gap-2">
-                  <Check className="mt-0.5 size-4 shrink-0 text-brand-600" aria-hidden />
-                  {h}
-                </li>
-              ))}
-            </ul>
-            {p.monthlyPriceUsdCents === null && SALES_EMAIL ? (
-              <a
-                href={`mailto:${SALES_EMAIL}?subject=${encodeURIComponent('TaskForge Enterprise')}`}
-                className="mt-6 rounded-lg border border-border py-2.5 text-center text-sm font-medium transition-colors hover:border-brand-300 hover:bg-surface-muted"
-              >
-                Contact us
-              </a>
-            ) : (
-              <Link
-                to={SIGN_UP}
-                className={cn(
-                  'mt-6 rounded-lg py-2.5 text-center text-sm font-medium transition-colors',
-                  hot
-                    ? 'bg-gradient-to-b from-brand-500 to-brand-600 text-white hover:to-brand-700'
-                    : 'border border-border hover:border-brand-300 hover:bg-surface-muted',
-                )}
-              >
-                {p.monthlyPriceUsdCents === 0 ? 'Start free' : 'Get started'}
-              </Link>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 /** Scripted, looping chat that illustrates how the assistant works (not a live model). */
 function AiDemo() {
   const reply =
@@ -743,7 +656,7 @@ export function LandingPage() {
             title="Simple pricing per workspace"
             text="Start free. Upgrade when your team grows. Downgrading never deletes your data."
           />
-          <Pricing />
+          <PublicPricing />
         </div>
       </section>
 
@@ -853,6 +766,9 @@ export function LandingPage() {
                 {n.label}
               </a>
             ))}
+            <Link to="/pricing" className="hover:text-fg">
+              Pricing details
+            </Link>
             <Link to="/sign-in" className="hover:text-fg">
               Sign in
             </Link>

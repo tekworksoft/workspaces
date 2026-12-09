@@ -46,6 +46,27 @@ docker build -f apps/web/Dockerfile \
 Any static host works if it falls back to `index.html` for unknown paths and
 never caches `index.html` (see `apps/web/nginx.conf`).
 
+## Payments
+
+Manual payments work with no setup: in **Super Admin → Billing & pricing**,
+turn on bank transfer, JazzCash and/or Easypaisa, write the account details
+customers should pay to, and set the tax line. Approve payments under
+**Super Admin → Payments**.
+
+For card payments with Paddle Billing:
+
+1. Create one product in Paddle (for example "TaskForge subscription"); prices
+   are created per checkout from the database, so no catalog prices are needed.
+2. On the API set `PADDLE_ENVIRONMENT` (`sandbox` or `production`),
+   `PADDLE_API_KEY`, `PADDLE_PRODUCT_ID` and `PADDLE_WEBHOOK_SECRET`.
+3. Add a notification destination in Paddle pointing to
+   `https://<api host>/v1/billing/paddle/webhook` for `transaction.completed`,
+   `subscription.updated`, `subscription.canceled` and `subscription.past_due`,
+   and copy its secret into `PADDLE_WEBHOOK_SECRET`.
+4. Build the web app with `VITE_PADDLE_CLIENT_TOKEN` and add the web domain to
+   Paddle's approved checkout domains.
+5. Switch on **Card payments** in Billing & pricing.
+
 ## AI providers
 
 Rows in `ai_provider_configs` choose providers, models, priority, limits and

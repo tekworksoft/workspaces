@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { api, errorMessage } from '@/lib/api';
 import { confirmAction } from '@/lib/confirm';
+import { Link } from 'react-router';
 import { formatBytes, formatLimit, formatPrice } from '@/lib/plans';
 import { cn } from '@/lib/utils';
 import { AdminHeader } from './admin-ui';
@@ -180,7 +181,7 @@ function PlanCard({
       <span className="mt-1 text-2xl font-bold tracking-tight">
         {formatPrice(plan.monthlyPriceUsdCents)}
         {plan.monthlyPriceUsdCents ? (
-          <span className="text-xs font-normal text-fg-muted"> / month</span>
+          <span className="text-xs font-normal text-fg-muted"> base / month</span>
         ) : null}
       </span>
       <span className="text-xs text-fg-muted">
@@ -333,7 +334,7 @@ function PlanEditor({
             />
           </label>
           <label className="space-y-1.5 text-sm">
-            <span className="font-medium">Price per month</span>
+            <span className="font-medium">Base price per month (before markup)</span>
             <span className="relative block">
               <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-fg-muted">
                 $
@@ -350,7 +351,13 @@ function PlanEditor({
                 }}
               />
             </span>
-            <span className="block text-xs text-fg-muted">Leave empty for “Contact sales”.</span>
+            <span className="block text-xs text-fg-muted">
+              Leave empty for “Contact sales”. Customers pay this plus the markup set in{' '}
+              <Link to="/admin/billing" className="text-brand-600 hover:underline">
+                Billing &amp; pricing
+              </Link>
+              .
+            </span>
           </label>
         </div>
         <div className="mt-4 space-y-2">

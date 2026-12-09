@@ -1,4 +1,12 @@
-import { DEFAULT_PLANS, PLAN_CODES, type Entitlements, type PlanCode } from '@taskforge/shared';
+import {
+  DEFAULT_PLANS,
+  DEFAULT_PRICING_SETTINGS,
+  PLAN_CODES,
+  type Entitlements,
+  type ManualMethod,
+  type PlanCode,
+  type PricingSettings,
+} from '@taskforge/shared';
 import { useQuery } from '@tanstack/react-query';
 import { qk } from './query';
 import { supabase } from './supabase';
@@ -34,6 +42,51 @@ export function usePlans() {
         monthlyPriceUsdCents: p.monthly_price_usd_cents,
         entitlements: p.entitlements,
       }));
+    },
+  });
+}
+
+export interface PricingCatalog {
+  settings: PricingSettings & { cardEnabled: boolean; manualMethods: ManualMethod[] };
+  plans: Plan[];
+}
+
+/**
+ * Public plans plus the platform pricing settings (markup, tax, PKR rate). Prices
+ * shown to customers are always computed from these with the shared formula.
+ */
+export function usePricing() {
+  return useQuery({
+    queryKey: qk.pricing,
+    staleTime: 5 * 60_000,
+    queryFn: async (): Promise<PricingCatalog> => {
+      const res: { data: unknown; error: { message: string } | null } =
+        await supabase.rpc('pricing_catalog');
+      if (res.error) throw new Error(res.error.message);
+      const v = res.data as {
+        settings: Record<string, unknown> | null;
+        plans: Plan[];
+      };
+      const s = v.settings ?? {};
+      const n = (value: unknown, fallback: number) =>
+        typeof value === 'number' || typeof value === 'string' ? Number(value) : fallback;
+      return {
+        settings: {
+          markupPercent: n(s.markupPercent, DEFAULT_PRICING_SETTINGS.markupPercent),
+          taxLabel: typeof s.taxLabel === 'string' ? s.taxLabel : DEFAULT_PRICING_SETTINGS.taxLabel,
+          taxPercent: n(s.taxPercent, 0),
+          pkrPerUsd: n(s.pkrPerUsd, DEFAULT_PRICING_SETTINGS.pkrPerUsd),
+          annualMonthsCharged: n(
+            s.annualMonthsCharged,
+            DEFAULT_PRICING_SETTINGS.annualMonthsCharged,
+          ),
+          cardEnabled: s.cardEnabled === true,
+          manualMethods: Array.isArray(s.manualMethods)
+            ? (s.manualMethods as PricingCatalog['settings']['manualMethods'])
+            : [],
+        },
+        plans: v.plans,
+      };
     },
   });
 }

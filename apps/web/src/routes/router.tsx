@@ -58,6 +58,11 @@ export const router = createBrowserRouter([
       },
       { path: '/auth/callback', element: <AuthCallbackPage /> },
       {
+        path: '/pricing',
+        lazy: () =>
+          import('@/features/billing/pricing-page').then((m) => ({ Component: m.PricingPage })),
+      },
+      {
         element: (
           <RequireAuth>
             <Outlet />
@@ -118,6 +123,20 @@ export const router = createBrowserRouter([
                 lazy: () =>
                   import('@/features/admin/admin-plans').then((m) => ({
                     Component: m.AdminPlansPage,
+                  })),
+              },
+              {
+                path: 'payments',
+                lazy: () =>
+                  import('@/features/admin/admin-billing').then((m) => ({
+                    Component: m.AdminPaymentsPage,
+                  })),
+              },
+              {
+                path: 'billing',
+                lazy: () =>
+                  import('@/features/admin/admin-billing').then((m) => ({
+                    Component: m.AdminBillingSettingsPage,
                   })),
               },
               {

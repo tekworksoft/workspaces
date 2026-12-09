@@ -126,3 +126,31 @@ Decisions made where the requirements left room, with the reason for each.
     the sum of live attachment sizes. A Super Admin can set a custom storage (and
     seats, projects, tasks, AI) limit for one workspace with a recorded reason.
     Lowering a limit only blocks new uploads; existing files are never deleted.
+
+27. **Prices are base price × markup, computed in the database.** Each plan has
+    a base monthly price in USD cents. The Super Admin sets one markup
+    percentage for all plans, the rupee rate, how many months a yearly plan
+    charges (10 by default, so yearly saves 17%) and a tax line. The formula is
+    in `packages/shared/src/pricing.ts` and mirrored in
+    `app_private.plan_quote`; a database test checks they agree, and every
+    amount actually charged comes from the database. PKR prices round to the
+    nearest Rs 10. Tax is added only to manual payments, because Paddle, as
+    merchant of record, adds the right tax to card payments itself.
+
+28. **List prices follow hosting and AI cost.** Defaults assume Supabase Pro
+    ($25) and Vercel Pro ($20) a month of fixed cost, about $0.04 per AI request
+    and $0.06 per document analysis. At full use of its allowance a Starter
+    workspace costs about $6.70 against $12, and Professional about $27 against
+    $39, so even worst-case use keeps a margin. The Billing & pricing page shows
+    this estimate for the current settings and the measured average AI cost, so
+    the Super Admin can correct the assumptions.
+
+29. **A subscription starts only on server-side confirmation.** Card payments
+    start when Paddle's signed webhook (`Paddle-Signature`, HMAC-SHA256, five
+    minutes of tolerance, events de-duplicated) reports the transaction
+    completed; the browser's own "checkout completed" event only starts polling.
+    Bank transfer, JazzCash and Easypaisa payments are recorded as
+    "awaiting verification" with a reference and an optional receipt, and the
+    plan starts when a Super Admin approves them. A paid period that ends moves
+    the workspace to Free limits after the grace days; plans set by a Super
+    Admin never lapse. Nothing is deleted on a downgrade.
