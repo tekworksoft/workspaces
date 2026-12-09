@@ -109,6 +109,7 @@ beforeAll(async () => {
     PADDLE_API_KEY: 'pdl_test_key',
     PADDLE_WEBHOOK_SECRET: PADDLE_SECRET,
     PADDLE_PRODUCT_ID: 'pro_test',
+    CRON_SECRET: 'test-cron-secret-0123456789',
   });
   const { appOptions } = await import('../../dist/app-options.js');
   const app = await NestFactory.create<NestExpressApplication>(
@@ -816,5 +817,20 @@ describe('billing over HTTP', () => {
     });
     expect(card.status).toBe(400);
     expect(card.body).toMatchObject({ code: 'CARD_PAYMENTS_DISABLED' });
+  });
+});
+
+describe('scheduled maintenance', () => {
+  it('runs only with the cron secret and releases abandoned reservations', async () => {
+    const url = `${api}/v1/cron/maintenance`;
+    expect((await fetch(url)).status).toBe(401);
+    expect((await fetch(url, { headers: { authorization: 'Bearer wrong' } })).status).toBe(401);
+    const res = await fetch(url, {
+      headers: { authorization: 'Bearer test-cron-secret-0123456789' },
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { releasedReservations: number; emailsProcessed: number };
+    expect(body.releasedReservations).toBeGreaterThanOrEqual(0);
+    expect(body.emailsProcessed).toBe(0);
   });
 });

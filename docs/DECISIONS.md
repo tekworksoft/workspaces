@@ -154,3 +154,12 @@ Decisions made where the requirements left room, with the reason for each.
     plan starts when a Super Admin approves them. A paid period that ends moves
     the workspace to Free limits after the grace days; plans set by a Super
     Admin never lapse. Nothing is deleted on a downgrade.
+
+30. **Hosting: Supabase plus Vercel, with the API as one function.** The Nest
+    app is built once per function instance (`src/vercel.ts`) from the same
+    setup as the long-running server (`src/server.ts`), so both behave the
+    same. Serverless instances have no background timers, so a cron route
+    protected by `CRON_SECRET` sends queued email and releases abandoned usage
+    reservations every five minutes. The database is reached through Supabase's
+    transaction pooler; the statement timeout is set inside each transaction
+    so it does not depend on connection parameters the pooler may not pass on.

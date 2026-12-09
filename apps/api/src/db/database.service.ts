@@ -31,7 +31,6 @@ export class DatabaseService implements OnModuleDestroy {
       connectionString: env.DATABASE_URL,
       max: env.DATABASE_POOL_MAX,
       idleTimeoutMillis: 30_000,
-      statement_timeout: 15_000,
       application_name: 'taskforge-api',
     });
   }
@@ -76,7 +75,9 @@ export class DatabaseService implements OnModuleDestroy {
   private async transaction<T>(fn: (db: Db) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
     try {
-      await client.query('begin');
+      // Set per transaction rather than as a connection parameter, so it also
+      // applies through Supabase's transaction pooler.
+      await client.query('begin; set local statement_timeout = 15000');
       const result = await fn(client);
       await client.query('commit');
       return result;

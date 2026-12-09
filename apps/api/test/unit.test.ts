@@ -309,3 +309,15 @@ describe('Paddle', () => {
     await expect(createCheckoutTransaction(config, req, failing)).rejects.toThrow(/403/);
   });
 });
+
+describe('cron authorization', () => {
+  it('accepts only the exact bearer secret', async () => {
+    const { cronAuthorized } = await import('../src/cron/cron.controller.js');
+    const secret = 'a-long-cron-secret-value';
+    expect(cronAuthorized(`Bearer ${secret}`, secret)).toBe(true);
+    expect(cronAuthorized(`Bearer ${secret}x`, secret)).toBe(false);
+    expect(cronAuthorized(secret, secret)).toBe(false);
+    expect(cronAuthorized(undefined, secret)).toBe(false);
+    expect(cronAuthorized(`Bearer ${secret}`, undefined)).toBe(false);
+  });
+});

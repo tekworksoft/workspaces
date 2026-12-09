@@ -1,48 +1,10 @@
-import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
-import type { NestExpressApplication } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import helmet from 'helmet';
-import { appOptions } from './app-options.js';
-import { AppModule } from './app.module.js';
 import { loadEnv } from './config/env.js';
+import { createApp } from './server.js';
 
 async function bootstrap(): Promise<void> {
   const env = loadEnv();
-  const app = await NestFactory.create<NestExpressApplication>(
-    AppModule.forRoot(env),
-    appOptions({ silent: false }),
-  );
-  app.useBodyParser('json', { limit: '2mb' });
-  if (env.TRUST_PROXY) app.set('trust proxy', 1);
-  app.disable('x-powered-by');
-  app.use(
-    helmet({
-      contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
-      crossOriginResourcePolicy: { policy: 'same-site' },
-    }),
-  );
-  app.enableCors({
-    origin: env.CORS_ORIGINS,
-    credentials: false,
-    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
-    allowedHeaders: ['authorization', 'content-type'],
-    // Lets the browser read download file names and row counts.
-    exposedHeaders: ['content-disposition', 'x-row-count'],
-    maxAge: 600,
-  });
-  app.setGlobalPrefix('v1', { exclude: ['health/live', 'health/ready'] });
+  const app = await createApp(env);
   app.enableShutdownHooks();
-
-  if (env.NODE_ENV !== 'production') {
-    const config = new DocumentBuilder()
-      .setTitle('TaskForge API')
-      .setVersion('1')
-      .addBearerAuth()
-      .build();
-    SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, config));
-  }
-
   await app.listen(env.PORT);
 }
 

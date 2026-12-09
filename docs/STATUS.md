@@ -65,6 +65,7 @@ CSV export download, and the dashboard in light and dark mode.
 - ✅ Usage metering: reserve, settle, release stale
 - ✅ Email outbox, Brevo sender, invitation and welcome templates — 🔒 real sending needs a Brevo API key
 - ✅ OpenAPI docs at `/docs`
+- ✅ Vercel deployment: API as one Node function with a cron route (email outbox, stale usage reservations), web app with SPA routing, caching and a Content Security Policy — 🔒 not yet deployed to a real Vercel or Supabase project from here
 - ✅ Sprints: create, edit, start (one active per project), complete with carry-over, delete planned
 - ✅ Per-project board settings (methodology, columns, WIP limits, swimlanes, card fields)
 - ✅ Attachments: private storage bucket with policies, real-size check, storage limit, audit of uploads/removals
