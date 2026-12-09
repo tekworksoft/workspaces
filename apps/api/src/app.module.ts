@@ -5,6 +5,7 @@ import { AdminModule } from './admin/admin.module.js';
 import { AiModule } from './ai/ai.module.js';
 import { AttachmentsModule } from './attachments/attachments.module.js';
 import { AuthGuard } from './auth/auth.guard.js';
+import { BillingModule } from './billing/billing.module.js';
 import { TokenVerifier } from './auth/token-verifier.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
 import { ENV, type Env } from './config/env.js';
@@ -35,6 +36,7 @@ export class AppModule {
         AdminModule,
         AttachmentsModule,
         DataModule,
+        BillingModule,
       ],
       controllers: [HealthController],
       providers: [

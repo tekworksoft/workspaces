@@ -3,9 +3,15 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { createHmac } from 'node:crypto';
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { fenceUntrusted } from '../src/ai/prompt.js';
+import {
+  createCheckoutTransaction,
+  transactionBody,
+  verifyPaddleSignature,
+} from '../src/billing/paddle.js';
 import { toDocx, toPdf, toPptx, toXlsx, type ExportTable } from '../src/data/exporters.js';
 import { geminiGenerationConfig } from '../src/ai/providers/gemini.provider.js';
 import { readSse } from '../src/ai/providers/sse.js';
@@ -231,5 +237,75 @@ describe('task exports', () => {
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
     const docx = unzipSync(new Uint8Array(await toDocx(table)));
     expect(strFromU8(docx['word/document.xml'] ?? new Uint8Array())).toContain('Website tasks');
+  });
+});
+
+describe('Paddle', () => {
+  const secret = 'pdl_ntfset_secret';
+  const body = Buffer.from('{"event_id":"evt_1"}');
+  const sign = (ts: number, payload: Buffer = body) =>
+    createHmac('sha256', secret)
+      .update(`${String(ts)}:`)
+      .update(payload)
+      .digest('hex');
+
+  it('verifies webhook signatures with a replay window', () => {
+    const now = 1_800_000_000_000;
+    const ts = now / 1000;
+    expect(verifyPaddleSignature(body, `ts=${String(ts)};h1=${sign(ts)}`, secret, now)).toBe(true);
+    // Several h1 values are allowed during secret rotation.
+    expect(
+      verifyPaddleSignature(
+        body,
+        `ts=${String(ts)};h1=${'0'.repeat(64)};h1=${sign(ts)}`,
+        secret,
+        now,
+      ),
+    ).toBe(true);
+    expect(verifyPaddleSignature(body, `ts=${String(ts)};h1=${sign(ts + 1)}`, secret, now)).toBe(
+      false,
+    );
+    expect(
+      verifyPaddleSignature(Buffer.from('{}'), `ts=${String(ts)};h1=${sign(ts)}`, secret, now),
+    ).toBe(false);
+    expect(
+      verifyPaddleSignature(body, `ts=${String(ts - 600)};h1=${sign(ts - 600)}`, secret, now),
+    ).toBe(false);
+    expect(verifyPaddleSignature(body, undefined, secret, now)).toBe(false);
+    expect(verifyPaddleSignature(body, 'garbage', secret, now)).toBe(false);
+  });
+
+  it("creates a checkout at TaskForge's own price with the workspace in custom data", async () => {
+    const config = { apiKey: 'pdl_key', environment: 'sandbox' as const, productId: 'pro_1' };
+    const req = {
+      workspaceId: 'ws-1',
+      planCode: 'starter',
+      planName: 'Starter',
+      interval: 'year' as const,
+      amountCents: 12_000,
+      userId: 'u-1',
+      email: 'a@example.com',
+    };
+    const b = transactionBody(config, req);
+    expect(b.items[0]?.price.unit_price).toEqual({ amount: '12000', currency_code: 'USD' });
+    expect(b.items[0]?.price.billing_cycle).toEqual({ interval: 'year', frequency: 1 });
+    expect(b.custom_data).toMatchObject({ workspace_id: 'ws-1', plan_code: 'starter' });
+
+    const calls: { url: string; init: RequestInit | undefined }[] = [];
+    const fakeFetch = ((url: string, init?: RequestInit) => {
+      calls.push({ url, init });
+      return Promise.resolve(
+        new Response(JSON.stringify({ data: { id: 'txn_123' } }), { status: 201 }),
+      );
+    }) as typeof fetch;
+    await expect(createCheckoutTransaction(config, req, fakeFetch)).resolves.toBe('txn_123');
+    expect(calls[0]?.url).toBe('https://sandbox-api.paddle.com/transactions');
+    expect(new Headers(calls[0]?.init?.headers).get('authorization')).toBe('Bearer pdl_key');
+
+    const failing = (() =>
+      Promise.resolve(
+        new Response('{"error":{"code":"forbidden"}}', { status: 403 }),
+      )) as typeof fetch;
+    await expect(createCheckoutTransaction(config, req, failing)).rejects.toThrow(/403/);
   });
 });

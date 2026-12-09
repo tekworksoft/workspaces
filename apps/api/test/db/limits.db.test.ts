@@ -155,7 +155,8 @@ describe('metered AI usage', () => {
     const ok = results.filter(
       (r): r is PromiseFulfilledResult<{ id: string }> => r.status === 'fulfilled',
     );
-    expect(ok).toHaveLength(25);
+    // The Free plan allows 15 AI requests a month.
+    expect(ok).toHaveLength(15);
 
     // Release five (cancelled requests), commit the rest; settling twice is a no-op.
     for (const [i, r] of ok.entries()) {
@@ -173,7 +174,7 @@ describe('metered AI usage', () => {
         [ws],
       ),
     );
-    expect(usage.u.used).toBe(20);
+    expect(usage.u.used).toBe(10);
     expect(usage.u.remaining).toBe(5);
   });
 

@@ -34,6 +34,13 @@ const schema = z
     GROQ_API_KEY: z.string().optional(),
     OPENROUTER_API_KEY: z.string().optional(),
     TRUST_PROXY: bool,
+    /** Paddle Billing (card payments). All four are needed to offer card checkout. */
+    PADDLE_API_KEY: z.string().optional(),
+    PADDLE_WEBHOOK_SECRET: z.string().optional(),
+    PADDLE_PRODUCT_ID: z.string().optional(),
+    PADDLE_ENVIRONMENT: z.enum(['sandbox', 'production']).default('sandbox'),
+    /** Shared secret for scheduled jobs (Vercel Cron sends it as a Bearer token). */
+    CRON_SECRET: z.string().min(16).optional(),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {
