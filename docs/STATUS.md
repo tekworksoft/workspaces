@@ -65,13 +65,18 @@ CSV export download, and the dashboard in light and dark mode.
 - ✅ Usage metering: reserve, settle, release stale
 - ✅ Email outbox, Brevo sender, invitation and welcome templates — 🔒 real sending needs a Brevo API key
 - ✅ OpenAPI docs at `/docs`
+- ✅ Vercel deployment: API as one Node function with a cron route (email outbox, stale usage reservations), web app with SPA routing, caching and a Content Security Policy — 🔒 not yet deployed to a real Vercel or Supabase project from here
 - ✅ Sprints: create, edit, start (one active per project), complete with carry-over, delete planned
 - ✅ Per-project board settings (methodology, columns, WIP limits, swimlanes, card fields)
 - ✅ Attachments: private storage bucket with policies, real-size check, storage limit, audit of uploads/removals
 - ✅ CSV export (formula-safe) and import (validated, all-or-nothing), both metered by plan
 - ✅ Dashboard statistics (RLS-scoped)
 - ✅ Super Admin API: overview, workspaces, plan changes, suspension, limit overrides, users, plans, AI providers, audit log — every action checked in the database and audited
-- 🟡 Platform tables exist for payments, invoices, webhooks, notifications, CMS, feature flags and support, without API endpoints yet
+- ✅ Billing: prices from base price × markup, USD and PKR, yearly discount, tax line on manual payments, all computed in the database
+- ✅ Manual payments (bank transfer, JazzCash, Easypaisa) with reference and receipt upload, approved or rejected by a Super Admin, with emails to the owner
+- ✅ Paddle card checkout (server-created transaction) and signed, de-duplicated webhooks for payments and renewals — 🔒 live payments need a Paddle account and keys
+- ✅ Numbered invoices with PDF download; paid periods lapse to Free limits after the grace days without deleting data
+- 🟡 Platform tables exist for notifications, CMS, feature flags and support, without API endpoints yet
 
 ## AI assistant
 
@@ -79,7 +84,7 @@ CSV export download, and the dashboard in light and dark mode.
 - ✅ Permission-aware context, prompt-injection fencing, streaming over SSE, stop button
 - ✅ 13 quick actions, private and shared conversations, delete
 - ✅ Suggestions with preview and confirmation; server verifies they match; AI-sourced activity
-- ✅ Monthly quota (Free: 25) with remaining count shown and upgrade dialog when used up
+- ✅ Monthly quota (Free: 15) with remaining count shown and upgrade dialog when used up
 - 🔒 Real provider calls need API keys (`ANTHROPIC_API_KEY`, etc.) — tested with a local stand-in server
 - ✅ AI status: the panel explains why AI is unavailable (no permission, no provider key on the server, plan without AI, monthly allowance used up)
 - ✅ Super Admin screen to add, order, enable and disable providers; shows whether each key is present on the server (keys never leave the server)
@@ -113,7 +118,9 @@ CSV export download, and the dashboard in light and dark mode.
 - ✅ Shared design system: date picker, select, tooltip, skeletons, animated cards; light and dark themes
 - ✅ Redesigned workspace list, create-workspace flow with live preview, projects list, board cards and columns, sidebar, dashboard
 - ✅ Members page with seat meter, invite dialog, role change, removal, pending invitations
-- ✅ Plan & usage page with plan comparison read from the database
+- ✅ Plan & usage page: current plan, usage, monthly/yearly and USD/PKR prices, checkout by card or manual payment, payment history, invoices
+- ✅ Public `/pricing` page and landing pricing with live prices
+- ✅ Super Admin Payments (review queue with receipts) and Billing & pricing (markup, tax, rupee rate, methods, price preview, cost and margin)
 - ✅ Upgrade dialog for every plan limit, shown in place without redirecting
 - ✅ Cmd/Ctrl+K command palette (pages, projects, task search)
 - 🟡 Editor images are inserted by https URL; uploaded files live in the Files tab
@@ -129,6 +136,6 @@ CSV export download, and the dashboard in light and dark mode.
 - ⬜ Custom roles UI, project-level members UI, workspace settings and workflow editor
 - ⬜ Automations; saved custom reports
 - ⬜ CMS, support tickets and feature-flag screens in the Super Admin area
-- 🔒 Payments: Stripe, JazzCash, Easypaisa and others need merchant accounts and keys; manual verification flow is planned. Plan changes currently need a platform admin.
+- 🔒 Card payments need a Paddle account (product id, API key, webhook secret, client token). JazzCash and Easypaisa are accepted as manual transfers verified by a Super Admin; their merchant APIs are not connected.
 - ⬜ Accessibility audit with assistive technology (keyboard and labels are in place; no screen-reader pass yet)
 - ⬜ Load and security testing at scale

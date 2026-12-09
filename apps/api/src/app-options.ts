@@ -8,6 +8,8 @@ import { NestApplicationContextOptions } from '@nestjs/common/interfaces/nest-ap
 export function appOptions(settings: { silent: boolean }): NestApplicationOptions {
   const options: NestApplicationOptions = new NestApplicationContextOptions();
   options.bodyParser = false;
+  // Keeps the exact request bytes (req.rawBody) for webhook signature checks.
+  options.rawBody = true;
   options.bufferLogs = !settings.silent;
   if (settings.silent) options.logger = false;
   return options;

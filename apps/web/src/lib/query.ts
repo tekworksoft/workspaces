@@ -58,4 +58,6 @@ export const qk = {
   conversations: (taskId: string) => ['ai-conversations', taskId] as const,
   messages: (conversationId: string) => ['ai-messages', conversationId] as const,
   plans: ['plans'] as const,
+  pricing: ['pricing'] as const,
+  billing: (workspaceId: string) => ['billing', workspaceId] as const,
 };

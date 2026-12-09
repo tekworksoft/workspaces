@@ -1,11 +1,13 @@
 import {
   ArrowLeft,
+  BadgePercent,
   Bot,
   Building2,
   ChevronRight,
   CreditCard,
   HardDrive,
   LayoutDashboard,
+  Receipt,
   ScrollText,
   Shield,
   Users,
@@ -39,6 +41,13 @@ const GROUPS = [
       { to: '/admin/workspaces', label: 'Workspaces', icon: Building2, end: false },
       { to: '/admin/users', label: 'Users', icon: Users, end: false },
       { to: '/admin/storage', label: 'Storage', icon: HardDrive, end: false },
+    ],
+  },
+  {
+    label: 'Billing',
+    items: [
+      { to: '/admin/payments', label: 'Payments', icon: Receipt, end: false },
+      { to: '/admin/billing', label: 'Billing & pricing', icon: BadgePercent, end: false },
     ],
   },
   {

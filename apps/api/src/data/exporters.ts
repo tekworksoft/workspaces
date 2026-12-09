@@ -308,7 +308,7 @@ export function toPptx(table: ExportTable): Uint8Array {
 // garbage, so they become "?". Word, Excel and PowerPoint exports keep them.
 const CP1252_EXTRA = new Set('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ');
 
-function pdfText(v: string): string {
+export function pdfText(v: string): string {
   let out = '';
   for (const ch of v) {
     const code = ch.codePointAt(0) ?? 0;

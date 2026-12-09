@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { SignJWT } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -8,6 +8,7 @@ import { asService, createUser, pool } from './helpers.js';
 
 const SECRET = 'e2e-secret-e2e-secret-e2e-secret-0123456789';
 const SUPABASE_URL = 'http://127.0.0.1:54321';
+const PADDLE_SECRET = 'pdl_ntfset_test_secret';
 
 let api: string;
 let close: (() => Promise<void>) | undefined;
@@ -105,6 +106,10 @@ beforeAll(async () => {
     SUPABASE_URL,
     SUPABASE_JWT_SECRET: SECRET,
     NODE_ENV: 'test',
+    PADDLE_API_KEY: 'pdl_test_key',
+    PADDLE_WEBHOOK_SECRET: PADDLE_SECRET,
+    PADDLE_PRODUCT_ID: 'pro_test',
+    CRON_SECRET: 'test-cron-secret-0123456789',
   });
   const { appOptions } = await import('../../dist/app-options.js');
   const app = await NestFactory.create<NestExpressApplication>(
@@ -294,7 +299,7 @@ describe('HTTP API', () => {
           items: [{ text: 'Collect receipts' }, { text: 'Reconcile accounts' }],
         },
       ],
-      usage: { used: 1, limit: 25, remaining: 24 },
+      usage: { used: 1, limit: 15, remaining: 14 },
     });
 
     // The task data is fenced, and content cannot close the fence.
@@ -501,7 +506,7 @@ describe('HTTP API', () => {
     const ws = created.body.id as string;
     const status = await owner.call('GET', `/workspaces/${ws}/ai/status`);
     expect(status.status).toBe(200);
-    expect(status.body).toMatchObject({ usage: { limit: 25 } });
+    expect(status.body).toMatchObject({ usage: { limit: 15 } });
     expect(typeof status.body.available).toBe('boolean');
     expect(Array.isArray(status.body.reasons)).toBe(true);
     const outsider = await user();
@@ -701,5 +706,131 @@ describe('HTTP API', () => {
     const sixth = await owner.call('GET', `/workspaces/${ws}/export/tasks`);
     expect(sixth.status).toBe(403);
     expect(sixth.body).toMatchObject({ code: 'QUOTA_EXCEEDED:export', limit: 5 });
+  });
+});
+
+describe('billing over HTTP', () => {
+  const sign = (body: string, ts = Math.floor(Date.now() / 1000)) =>
+    `ts=${String(ts)};h1=${createHmac('sha256', PADDLE_SECRET)
+      .update(`${String(ts)}:${body}`)
+      .digest('hex')}`;
+  const webhook = (body: string, signature?: string) =>
+    fetch(`${api}/v1/billing/paddle/webhook`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(signature ? { 'paddle-signature': signature } : {}),
+      },
+      body,
+    });
+
+  it('accepts only correctly signed Paddle webhooks and activates the paid plan', async () => {
+    const owner = await user();
+    const ws = await owner.call(
+      'POST',
+      '/workspaces',
+      workspaceBody(`pay-${randomUUID().slice(0, 6)}`),
+    );
+    const wsId = (ws.body as { id: string }).id;
+    const txn = `txn_${randomUUID()}`;
+    await asService((db) =>
+      db.query(`select app_private.paddle_checkout_created($1, 'starter', 'month', $2, 1200, $3)`, [
+        wsId,
+        txn,
+        owner.id,
+      ]),
+    );
+    const body = JSON.stringify({
+      event_id: `evt_${randomUUID()}`,
+      event_type: 'transaction.completed',
+      occurred_at: new Date().toISOString(),
+      data: {
+        id: txn,
+        subscription_id: `sub_${randomUUID()}`,
+        customer_id: 'ctm_1',
+        currency_code: 'USD',
+        billing_period: {
+          starts_at: new Date().toISOString(),
+          ends_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        },
+        details: { totals: { grand_total: '1320', tax: '120' } },
+      },
+    });
+    expect((await webhook(body)).status).toBe(401);
+    expect((await webhook(body, sign(`${body} `))).status).toBe(401);
+    expect((await webhook(body, sign(body, Math.floor(Date.now() / 1000) - 3600))).status).toBe(
+      401,
+    );
+    const ok = await webhook(body, sign(body));
+    expect(ok.status).toBe(200);
+
+    const overview = await owner.call('GET', `/workspaces/${wsId}/billing`);
+    expect(overview.body).toMatchObject({
+      subscription: { planCode: 'starter', provider: 'paddle', effectivePlanCode: 'starter' },
+      cardEnabled: false,
+    });
+    const invoices = (overview.body as { invoices: { id: string; amount: number }[] }).invoices;
+    expect(invoices[0]?.amount).toBe(1320);
+
+    const pdf = await fetch(
+      `${api}/v1/workspaces/${wsId}/billing/invoices/${invoices[0]?.id ?? ''}/pdf`,
+      {
+        headers: { authorization: `Bearer ${await token(owner.id, owner.email)}` },
+      },
+    );
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers.get('content-type')).toBe('application/pdf');
+    expect(
+      Buffer.from(await pdf.arrayBuffer())
+        .subarray(0, 5)
+        .toString(),
+    ).toBe('%PDF-');
+  });
+
+  it('submits a manual payment and refuses card checkout while it is switched off', async () => {
+    const owner = await user();
+    const ws = await owner.call(
+      'POST',
+      '/workspaces',
+      workspaceBody(`man-${randomUUID().slice(0, 6)}`),
+    );
+    const wsId = (ws.body as { id: string }).id;
+    const bad = await owner.call('POST', `/workspaces/${wsId}/billing/manual-payments`, {
+      planCode: 'starter',
+      interval: 'month',
+      currency: 'PKR',
+      method: 'bank_transfer',
+      reference: 'x',
+    });
+    expect(bad.status).toBe(400);
+    const sent = await owner.call('POST', `/workspaces/${wsId}/billing/manual-payments`, {
+      planCode: 'starter',
+      interval: 'year',
+      currency: 'PKR',
+      method: 'bank_transfer',
+      reference: `IBFT-${randomUUID().slice(0, 8)}`,
+    });
+    expect(sent.status).toBe(201);
+    const card = await owner.call('POST', `/workspaces/${wsId}/billing/card-checkout`, {
+      planCode: 'starter',
+      interval: 'month',
+    });
+    expect(card.status).toBe(400);
+    expect(card.body).toMatchObject({ code: 'CARD_PAYMENTS_DISABLED' });
+  });
+});
+
+describe('scheduled maintenance', () => {
+  it('runs only with the cron secret and releases abandoned reservations', async () => {
+    const url = `${api}/v1/cron/maintenance`;
+    expect((await fetch(url)).status).toBe(401);
+    expect((await fetch(url, { headers: { authorization: 'Bearer wrong' } })).status).toBe(401);
+    const res = await fetch(url, {
+      headers: { authorization: 'Bearer test-cron-secret-0123456789' },
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { releasedReservations: number; emailsProcessed: number };
+    expect(body.releasedReservations).toBeGreaterThanOrEqual(0);
+    expect(body.emailsProcessed).toBe(0);
   });
 });

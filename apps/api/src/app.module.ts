@@ -5,12 +5,14 @@ import { AdminModule } from './admin/admin.module.js';
 import { AiModule } from './ai/ai.module.js';
 import { AttachmentsModule } from './attachments/attachments.module.js';
 import { AuthGuard } from './auth/auth.guard.js';
+import { BillingModule } from './billing/billing.module.js';
 import { TokenVerifier } from './auth/token-verifier.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
 import { ENV, type Env } from './config/env.js';
 import { DataModule } from './data/data.module.js';
 import { DatabaseModule } from './db/database.module.js';
 import { EmailModule } from './email/email.module.js';
+import { CronController } from './cron/cron.controller.js';
 import { HealthController } from './health/health.controller.js';
 import { ProjectsModule } from './projects/projects.module.js';
 import { SprintsModule } from './sprints/sprints.module.js';
@@ -35,8 +37,9 @@ export class AppModule {
         AdminModule,
         AttachmentsModule,
         DataModule,
+        BillingModule,
       ],
-      controllers: [HealthController],
+      controllers: [HealthController, CronController],
       providers: [
         { provide: ENV, useValue: env },
         TokenVerifier,

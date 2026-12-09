@@ -181,6 +181,25 @@ const BUILT_IN: Record<
     ],
     cta: ['Accept invitation', p.url ?? ''],
   }),
+  payment_approved: (p) => ({
+    subject: `Payment confirmed: ${p.workspaceName} is on ${p.planName}`,
+    lines: [
+      `Hi ${p.name},`,
+      `We confirmed your payment of ${p.amount} for ${p.workspaceName}. The ${p.planName} plan is active until ${p.periodEnd}.`,
+      p.invoiceNumber ? `Invoice ${p.invoiceNumber} is available on the Plan & usage page.` : '',
+    ].filter(Boolean),
+    cta: ['Open Plan & usage', p.url ?? ''],
+  }),
+  payment_rejected: (p) => ({
+    subject: `We could not confirm your payment for ${p.workspaceName}`,
+    lines: [
+      `Hi ${p.name},`,
+      `We could not confirm the payment of ${p.amount} for ${p.workspaceName}.`,
+      `Reason: ${p.reason}`,
+      'You can submit the payment details again from the Plan & usage page.',
+    ],
+    cta: ['Open Plan & usage', p.url ?? ''],
+  }),
 };
 
 /** Renders with escaped parameters; template text never interpolates raw HTML. */
